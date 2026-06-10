@@ -2,9 +2,10 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 
-# Install deps (cached unless package files change)
+# Install deps. Prefer the fast/reproducible `npm ci`, but fall back to
+# `npm install` if package-lock.json is out of sync so the build never breaks.
 COPY package*.json ./
-RUN npm ci
+RUN npm ci || npm install
 
 # The API URL is baked in at build time. .env is gitignored (not in the image),
 # so pass these as build args in your deploy platform. For a production image:
