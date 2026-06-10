@@ -24,6 +24,8 @@ RUN npm run build
 FROM nginx:1.27-alpine AS runtime
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+# Serve on port 80 — set the repoguard-app port to 80 in EasyPanel.
 EXPOSE 80
-HEALTHCHECK CMD wget -qO- http://localhost/ >/dev/null 2>&1 || exit 1
+# No Docker HEALTHCHECK — EasyPanel does its own health monitoring; a failing
+# container healthcheck here causes the "unhealthy -> restart" (yellow) loop.
 CMD ["nginx", "-g", "daemon off;"]
