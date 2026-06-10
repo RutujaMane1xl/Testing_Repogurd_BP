@@ -1,0 +1,102 @@
+import { useEffect, useState } from "react";
+import { api } from "../api.js";
+import { PageHeader, Card, Badge, Modal, Field, Spinner, EmptyState, ErrorText } from "../components/ui.jsx";
+
+export default function Roles() {
+  const [roles, setRoles] = useState(null);
+  const [matrix, setMatrix] = useState({});
+  const [editing, setEditing] = useState(null); // role object or {} for new
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = () => api.get("/roles").then(setRoles).catch(() => setRoles([]));
+  useEffect(() => {
+    load();
+    api.get("/roles/permissions").then((d) => setMatrix(d.matrix)).catch(() => {});
+  }, []);
+
+  const startNew = () => { setEditing({ name: "", description: "", permissions: [] }); setError(""); };
+  const startEdit = (r) => { setEditing({ ...r, permissions: [...r.permissions] }); setError(""); };
+
+  const togglePerm = (perm) =>
+    setEditing((e) => ({
+      ...e,
+      permissions: e.permissions.includes(perm) ? e.permissions.filter((p) => p !== perm) : [...e.permissions, perm],
+    }));
+
+  const save = async () => {
+    setSaving(true); setError("");
+    try {
+      if (editing._id) await api.put(`/roles/${editing._id}`, editing);
+      else await api.post("/roles", editing);
+      setEditing(null); load();
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  };
+  const remove = async (r) => { if (confirm("Delete role?")) { try { await api.del(`/roles/${r._id}`); load(); } catch (e) { alert(e.message); } } };
+
+  if (!roles) return <Spinner />;
+
+  return (
+    <div>
+      <PageHeader title="Roles & Permissions" subtitle="Define custom roles using the permission matrix."
+        actions={<button className="btn-primary" onClick={startNew}>+ New Role</button>} />
+
+      {roles.length === 0 ? <EmptyState icon="⚿" title="No roles" /> : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {roles.map((r) => (
+            <Card key={r._id}>
+              <div className="flex items-start justify-between">
+                <h3 className="font-semibold text-ink">{r.name}</h3>
+                {r.isSystem && <Badge tone="purple">system</Badge>}
+              </div>
+              <p className="text-sm text-dim mt-1 min-h-[20px]">{r.description}</p>
+              <p className="text-xs text-muted mt-3">{r.permissions.length} permissions</p>
+              <div className="flex gap-2 mt-4 pt-3 border-t border-line text-xs">
+                <button className="btn-ghost !px-3 !py-1" onClick={() => startEdit(r)}>Edit</button>
+                {!r.isSystem && <button className="btn-danger !px-3 !py-1" onClick={() => remove(r)}>Delete</button>}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Modal open={!!editing} onClose={() => setEditing(null)} wide title={editing?._id ? "Edit Role" : "New Role"}
+        footer={<>
+          <button className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
+          <button className="btn-primary" onClick={save} disabled={saving || !editing?.name}>{saving ? <Spinner /> : "Save"}</button>
+        </>}>
+        {editing && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Role name"><input className="input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
+              <Field label="Description"><input className="input" value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} /></Field>
+            </div>
+            <div>
+              <label className="label">Permission matrix</label>
+              <div className="space-y-3 max-h-72 overflow-auto pr-1">
+                {Object.entries(matrix).map(([action, resources]) => (
+                  <div key={action}>
+                    <p className="text-xs font-bold uppercase tracking-wide text-dim mb-1.5">{action}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {resources.map((res) => {
+                        const perm = `${action}:${res}`;
+                        const on = editing.permissions.includes(perm);
+                        return (
+                          <button key={perm} type="button" onClick={() => togglePerm(perm)}
+                            className={`px-2.5 py-1 rounded-md text-xs border ${on ? "bg-brand/20 border-brand text-ink" : "border-line text-dim hover:border-line2"}`}>
+                            {res}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <ErrorText>{error}</ErrorText>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

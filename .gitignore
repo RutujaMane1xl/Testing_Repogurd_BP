@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+
+# Environment files — hold config/URLs; never commit.
+.env
+.env.local
+.env.*.local

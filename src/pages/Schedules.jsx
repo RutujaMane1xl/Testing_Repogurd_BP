@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, qs } from "../api.js";
+import { useAuth } from "../auth.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText } from "../components/ui.jsx";
+import { Icon } from "../components/icons.jsx";
+import DataTable from "../components/DataTable.jsx";
+import FilterSelect from "../components/FilterSelect.jsx";
+
+const STATUS = ["active", "paused"];
+const FREQ = ["hourly", "daily", "weekly", "monthly", "custom"];
+
+const FREQUENCIES = [
+  { value: "hourly", label: "Hourly" },
+  { value: "daily", label: "Daily" },
+  { value: "weekly", label: "Weekly" },
+  { value: "monthly", label: "Monthly" },
+  { value: "custom", label: "Custom Cron" },
+];
+const SCAN_TYPES = ["full", "security", "accessibility", "performance", "bug"].map((v) => ({ value: v, label: v }));
+const TIMEZONES = ["UTC", "America/New_York", "Europe/London", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney"].map((v) => ({ value: v, label: v }));
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const empty = {
+  name: "", repository: "", scanType: "full", frequency: "daily",
+  everyHours: 6, times: ["02:00"], weekdays: [1], dayOfMonth: 1,
+  cronExpression: "0 0 * * *", timezone: "UTC",
+};
+
+export default function Schedules() {
+  const { can } = useAuth();
+  const [repos, setRepos] = useState([]);
+  const [filters, setFilters] = useState({ status: "", frequency: "", repository: "" });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { api.get("/repositories").then(setRepos).catch(() => {}); }, []);
+
+  const fetcher = useCallback(
+    ({ page, pageSize, sort, dir, q }) =>
+      api.get("/schedules" + qs({
+        page, pageSize, sort, dir, q,
+        status: filters.status, frequency: filters.frequency, repository: filters.repository,
+      })),
+    [filters]
+  );
+  const reload = () => setReloadKey((k) => k + 1);
+
+  const create = async () => {
+    setSaving(true); setError("");
+    try { await api.post("/schedules", form); setOpen(false); setForm(empty); reload(); }
+    catch (e) { setError(e.message); } finally { setSaving(false); }
+  };
+  const toggle = async (s) => { await api.post(`/schedules/${s._id}/toggle`); reload(); };
+  const runNow = async (s) => { await api.post(`/schedules/${s._id}/run-now`); alert("Scan triggered."); };
+  const remove = async (s) => { if (confirm("Delete schedule?")) { await api.del(`/schedules/${s._id}`); reload(); } };
+  const toggleDay = (d) => setForm((f) => ({ ...f, weekdays: f.weekdays.includes(d) ? f.weekdays.filter((x) => x !== d) : [...f.weekdays, d] }));
+
+  const columns = [
+    { key: "name", header: "Name", sortable: true, className: "text-ink font-medium" },
+    { key: "repository", header: "Repository", exportValue: (s) => s.repository?.name || "—",
+      render: (s) => <span className="text-dim">{s.repository?.name || "—"}</span> },
+    { key: "scanType", header: "Type", sortable: true, className: "capitalize" },
+    { key: "frequency", header: "Frequency", sortable: true,
+      exportValue: (s) => `${s.frequency} (${s.timezone})`,
+      render: (s) => <span className="capitalize">{s.frequency} <span className="text-muted">({s.timezone})</span></span> },
+    { key: "nextRunAt", header: "Next run", sortable: true,
+      exportValue: (s) => (s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "—"),
+      render: (s) => <span className="text-dim">{s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "—"}</span> },
+    { key: "status", header: "Status", sortable: true,
+      render: (s) => <Badge tone={s.status === "active" ? "green" : "slate"}>{s.status}</Badge> },
+  ];
+
+  const toolbar = (
+    <>
+      <FilterSelect icon="repo" value={filters.repository} onChange={(v) => setFilters({ ...filters, repository: v })}
+        options={[{ value: "", label: "All repositories" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
+      <FilterSelect value={filters.frequency} onChange={(v) => setFilters({ ...filters, frequency: v })}
+        options={[{ value: "", label: "All frequencies" }, ...FREQ.map((f) => ({ value: f, label: f }))]} />
+      <FilterSelect value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })}
+        options={[{ value: "", label: "All statuses" }, ...STATUS.map((s) => ({ value: s, label: s }))]} />
+    </>
+  );
+
+  const activeChips = [
+    filters.repository && { key: "repository", label: `Repo: ${repos.find((r) => r._id === filters.repository)?.name || "—"}` },
+    filters.frequency && { key: "frequency", label: `Frequency: ${filters.frequency}` },
+    filters.status && { key: "status", label: `Status: ${filters.status}` },
+  ].filter(Boolean);
+  const facets = activeChips.length ? (
+    <>
+      <span className="text-[11px] uppercase tracking-wide text-muted font-semibold mr-1">Filters</span>
+      {activeChips.map((c) => (
+        <span key={c.key} className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-md bg-brand/10 text-brand">
+          {c.label}<button onClick={() => setFilters({ ...filters, [c.key]: "" })} className="hover:text-ink"><Icon name="x" className="w-3 h-3" /></button>
+        </span>
+      ))}
+      <button onClick={() => setFilters({ status: "", frequency: "", repository: "" })} className="text-xs text-muted hover:text-ink ml-1">Clear all</button>
+    </>
+  ) : null;
+
+  return (
+    <div>
+      <PageHeader
+        title="Schedules"
+        subtitle="Automated, recurring scans with timezone-aware cron."
+        actions={can("create:schedules") && (
+          <button className="btn-primary" onClick={() => setOpen(true)} disabled={!repos.length}>+ New Schedule</button>
+        )}
+      />
+
+      <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, reloadKey]} exportName="schedules"
+        toolbar={toolbar} facets={facets} searchPlaceholder="Search name, type…"
+        initialSort={{ key: "createdAt", dir: "desc" }} pageSize={25}
+        emptyIcon="◷" emptyTitle="No schedules yet" emptyHint="Automate scans by creating a schedule."
+        rowActions={(s) => (
+          <div className="flex items-center gap-2 justify-end whitespace-nowrap">
+            {can("run:scans") && <button className="text-brand hover:underline text-xs" onClick={() => runNow(s)}>Run</button>}
+            {can("edit:schedules") && <button className="text-dim hover:underline text-xs" onClick={() => toggle(s)}>{s.status === "active" ? "Pause" : "Resume"}</button>}
+            {can("delete:schedules") && <button className="text-danger hover:underline text-xs" onClick={() => remove(s)}>Delete</button>}
+          </div>
+        )}
+      />
+
+      <Modal open={open} onClose={() => setOpen(false)} title="New Schedule" wide
+        footer={<>
+          <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
+          <button className="btn-primary" onClick={create} disabled={saving || !form.name || !form.repository}>{saving ? <Spinner /> : "Create"}</button>
+        </>}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Field label="Schedule name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label="Repository">
+            <Select value={form.repository} onChange={(v) => setForm({ ...form, repository: v })}
+              options={[{ value: "", label: "Select…" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
+          </Field>
+          <Field label="Scan type"><Select value={form.scanType} onChange={(v) => setForm({ ...form, scanType: v })} options={SCAN_TYPES} /></Field>
+          <Field label="Frequency"><Select value={form.frequency} onChange={(v) => setForm({ ...form, frequency: v })} options={FREQUENCIES} /></Field>
+
+          {form.frequency === "hourly" && (
+            <Field label="Every X hours"><input type="number" min="1" max="23" className="input" value={form.everyHours} onChange={(e) => setForm({ ...form, everyHours: +e.target.value })} /></Field>
+          )}
+          {["daily", "weekly", "monthly"].includes(form.frequency) && (
+            <Field label="Time (HH:mm)"><input className="input" value={form.times[0]} onChange={(e) => setForm({ ...form, times: [e.target.value] })} /></Field>
+          )}
+          {form.frequency === "monthly" && (
+            <Field label="Day of month"><input type="number" min="1" max="31" className="input" value={form.dayOfMonth} onChange={(e) => setForm({ ...form, dayOfMonth: +e.target.value })} /></Field>
+          )}
+          {form.frequency === "custom" && (
+            <Field label="Cron expression"><input className="input font-mono" value={form.cronExpression} onChange={(e) => setForm({ ...form, cronExpression: e.target.value })} /></Field>
+          )}
+
+          <Field label="Timezone"><Select value={form.timezone} onChange={(v) => setForm({ ...form, timezone: v })} options={TIMEZONES} /></Field>
+
+          {form.frequency === "weekly" && (
+            <div className="col-span-2">
+              <label className="label">Weekdays</label>
+              <div className="flex gap-2 flex-wrap">
+                {DAYS.map((d, i) => (
+                  <button key={i} type="button" onClick={() => toggleDay(i)}
+                    className={`px-3 py-1.5 rounded-lg text-xs border ${form.weekdays.includes(i) ? "bg-brand/20 border-brand text-ink" : "border-line text-dim"}`}>
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <ErrorText>{error}</ErrorText>
+      </Modal>
+    </div>
+  );
+}

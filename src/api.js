@@ -1,0 +1,67 @@
+// Tiny fetch wrapper that injects the JWT and parses JSON/errors uniformly.
+const TOKEN_KEY = "awt_token";
+
+// API base URL — chosen by the VITE_APP_ENV flag in .env:
+//   development -> VITE_DEV_API_URL  (dev: "/api", proxied to the backend)
+//   production  -> VITE_PROD_API_URL (e.g. https://api.example.com/api)
+const APP_ENV = import.meta.env.VITE_APP_ENV || "development";
+const API_BASE =
+  (APP_ENV === "production"
+    ? import.meta.env.VITE_PROD_API_URL
+    : import.meta.env.VITE_DEV_API_URL) || "/api";
+
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
+async function request(method, path, body) {
+  const headers = { "Content-Type": "application/json" };
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  let data = null;
+  const text = await res.text();
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { raw: text };
+    }
+  }
+
+  if (!res.ok) {
+    const message = data?.error || `Request failed (${res.status})`;
+    const err = new Error(message);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export const api = {
+  get: (p) => request("GET", p),
+  post: (p, b) => request("POST", p, b),
+  put: (p, b) => request("PUT", p, b),
+  patch: (p, b) => request("PATCH", p, b),
+  del: (p) => request("DELETE", p),
+};
+
+// Build a `?a=1&b=2` query string, skipping empty/null/undefined values.
+export function qs(params = {}) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === "") continue;
+    sp.append(k, v);
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}

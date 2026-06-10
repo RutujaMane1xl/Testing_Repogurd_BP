@@ -1,0 +1,203 @@
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
+import { useAuth } from "../auth.jsx";
+import { Icon } from "./icons.jsx";
+import { Menu, MenuItem } from "./ui.jsx";
+import ThemeMenu from "./ThemeMenu.jsx";
+import CommandPalette from "./CommandPalette.jsx";
+import NotificationCenter from "./NotificationCenter.jsx";
+import { api } from "../api.js";
+
+const NAV = [
+  { group: "Overview", items: [
+    { to: "/", label: "Dashboard", icon: "dashboard", perm: "view:dashboard", end: true },
+    { to: "/reports", label: "Reports", icon: "reports", perm: "view:reports" },
+  ]},
+  { group: "Workspace", items: [
+    { to: "/projects", label: "Projects", icon: "projects", perm: "view:projects" },
+    { to: "/repositories", label: "Repositories", icon: "repo", perm: "view:repositories" },
+    { to: "/schedules", label: "Schedules", icon: "schedule", perm: "view:schedules" },
+    { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports" },
+    { to: "/bugs", label: "Bugs", icon: "bug", perm: "view:bugs" },
+  ]},
+  { group: "Administration", items: [
+    { to: "/users", label: "Users", icon: "users", perm: "view:users" },
+    { to: "/roles", label: "Roles & Permissions", icon: "shield", perm: "manage:roles" },
+    { to: "/custom-patterns", label: "Custom Patterns", icon: "braces", perm: "manage:patterns" },
+    { to: "/settings", label: "Settings", icon: "settings", perm: "manage:smtp" },
+  ]},
+  { group: "Account", items: [
+    { to: "/profile", label: "Profile", icon: "user" }, // no perm — everyone
+  ]},
+];
+
+const CRUMB = {
+  "/": "Dashboard", "/reports": "Reports", "/projects": "Projects", "/repositories": "Repositories",
+  "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "Users",
+  "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
+};
+
+export default function Layout() {
+  const { user, logout, can } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("awt_sidebar") === "1");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  useEffect(() => { localStorage.setItem("awt_sidebar", collapsed ? "1" : "0"); }, [collapsed]);
+  // close the mobile drawer whenever the route changes
+  useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+
+  const loadUnread = () => api.get("/notifications").then((d) => setUnread(d.unread)).catch(() => {});
+  useEffect(() => { loadUnread(); const id = setInterval(loadUnread, 30000); return () => clearInterval(id); }, []);
+
+  useEffect(() => {
+    const onKey = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen(true); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // hamburger: drawer on mobile, collapse on desktop
+  const toggleSidebar = () => {
+    if (window.innerWidth < 1024) setMobileOpen((o) => !o);
+    else setCollapsed((c) => !c);
+  };
+
+  const isProject = location.pathname.startsWith("/projects/");
+  const crumb = isProject ? "Project" : CRUMB[location.pathname] || "";
+  // labels hide only on desktop when collapsed; always visible in the mobile drawer
+  const labelHide = collapsed ? "lg:hidden" : "";
+
+  return (
+    <div className="h-full flex bg-bg">
+      {/* mobile backdrop */}
+      {mobileOpen && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setMobileOpen(false)} />}
+
+      {/* Sidebar — static on desktop, slide-in drawer on mobile */}
+      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-64 ${collapsed ? "lg:w-[72px]" : "lg:w-64"}
+        shrink-0 border-r border-line bg-panel lg:bg-panel/60 backdrop-blur flex flex-col
+        transform transition-all duration-200 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className="h-16 flex items-center gap-2.5 px-4 border-b border-line">
+          <div className="w-8 h-8 shrink-0 grid place-items-center rounded-lg text-white font-bold shadow-lg shadow-brand/30"
+            style={{ backgroundImage: "linear-gradient(135deg, rgb(var(--c-accent)), rgb(var(--c-accent2)))" }}>
+            <Icon name="scan" className="w-4 h-4" />
+          </div>
+          <span className={`font-semibold text-ink whitespace-nowrap ${labelHide}`}>RepoGuard</span>
+          <button onClick={() => setMobileOpen(false)} className="ml-auto lg:hidden w-8 h-8 grid place-items-center rounded-lg text-muted hover:text-ink">
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto py-4 px-2.5 space-y-5">
+          {NAV.map((section) => {
+            const items = section.items.filter((i) => !i.perm || can(i.perm));
+            if (!items.length) return null;
+            return (
+              <div key={section.group}>
+                <p className={`px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted ${labelHide}`}>{section.group}</p>
+                {items.map((item) => (
+                  <NavLink key={item.to} to={item.to} end={item.end} title={item.label}
+                    className={({ isActive }) =>
+                      `group relative flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm font-medium mb-0.5 transition ${
+                        isActive ? "bg-brand/15 text-ink" : "text-dim hover:text-ink hover:bg-surface2"}`}>
+                    {({ isActive }) => (
+                      <>
+                        {isActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-full"
+                          style={{ backgroundImage: "linear-gradient(to bottom, rgb(var(--c-accent)), rgb(var(--c-accent2)))" }} />}
+                        <Icon name={item.icon} className={`w-[18px] h-[18px] shrink-0 ${isActive ? "text-brand" : ""}`} />
+                        <span className={`truncate ${labelHide}`}>{item.label}</span>
+                      </>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-line">
+          <Menu align="left" width="w-52" trigger={
+            <button className="w-full flex items-center gap-2.5 p-2 rounded-lg hover:bg-surface2 transition">
+              <div className="w-8 h-8 rounded-full grid place-items-center text-white text-sm font-bold shrink-0"
+                style={{ backgroundImage: "linear-gradient(135deg, rgb(var(--c-accent)), rgb(var(--c-accent2)))" }}>
+                {(user?.name || "?")[0].toUpperCase()}
+              </div>
+              <div className={`min-w-0 flex-1 text-left ${labelHide}`}>
+                <p className="text-sm font-medium text-ink truncate">{user?.name}</p>
+                <p className="text-[11px] text-muted truncate">{user?.isSuperAdmin ? "Super Admin" : "Sub Admin"}</p>
+              </div>
+            </button>
+          }>
+            <div className="px-3 py-2 text-xs text-muted border-b border-line mb-1">{user?.email}</div>
+            <MenuItem onClick={() => navigate("/profile")}>
+              <Icon name="users" className="w-4 h-4" /> Your profile
+            </MenuItem>
+            <MenuItem onClick={async () => { await logout(); navigate("/login"); }}>
+              <Icon name="logout" className="w-4 h-4" /> Sign out
+            </MenuItem>
+          </Menu>
+        </div>
+      </aside>
+
+      {/* Main */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 shrink-0 border-b border-line bg-panel/50 backdrop-blur flex items-center gap-2 sm:gap-3 px-3 sm:px-6">
+          <button onClick={toggleSidebar} className="w-9 h-9 grid place-items-center rounded-lg text-dim hover:text-ink hover:bg-surface2 transition shrink-0" title="Menu">
+            <Icon name="menu" className="w-5 h-5" />
+          </button>
+          <nav className="hidden md:flex items-center gap-1.5 text-sm text-muted">
+            <span>Workspace</span><span className="text-line2">/</span><span className="text-ink font-medium">{crumb}</span>
+          </nav>
+          <h2 className="md:hidden text-sm font-semibold text-ink truncate">{crumb}</h2>
+          <div className="flex-1" />
+
+          <button onClick={() => setPaletteOpen(true)}
+            className="flex items-center gap-2 w-9 sm:w-72 justify-center sm:justify-start bg-surface border border-line rounded-lg sm:px-3 h-9 text-sm text-muted hover:border-line2 transition shrink-0">
+            <Icon name="search" className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:block flex-1 text-left">Search…</span>
+            <kbd className="hidden sm:inline text-[10px] bg-bg border border-line rounded px-1.5 py-0.5">⌘K</kbd>
+          </button>
+
+          <ThemeMenu />
+
+          <button onClick={() => setNotifOpen(true)} className="relative w-9 h-9 grid place-items-center rounded-lg text-dim hover:text-ink hover:bg-surface2 transition shrink-0" title="Notifications">
+            <Icon name="bell" className="w-[18px] h-[18px]" />
+            {unread > 0 && (
+              <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 grid place-items-center text-[10px] font-bold rounded-full bg-danger text-white">
+                {unread > 9 ? "9+" : unread}
+              </span>
+            )}
+          </button>
+
+          <Menu align="right" width="w-52" trigger={
+            <button className="w-9 h-9 rounded-full grid place-items-center text-white text-sm font-bold shrink-0 ring-2 ring-transparent hover:ring-line2 transition"
+              style={{ backgroundImage: "linear-gradient(135deg, rgb(var(--c-accent)), rgb(var(--c-accent2)))" }} title="Account">
+              {(user?.name || "?")[0].toUpperCase()}
+            </button>
+          }>
+            <div className="px-3 py-2 border-b border-line mb-1">
+              <p className="text-sm font-medium text-ink truncate">{user?.name}</p>
+              <p className="text-xs text-muted truncate">{user?.email}</p>
+            </div>
+            <MenuItem onClick={() => navigate("/profile")}>
+              <Icon name="user" className="w-4 h-4" /> Your profile
+            </MenuItem>
+            <MenuItem onClick={async () => { await logout(); navigate("/login"); }}>
+              <Icon name="logout" className="w-4 h-4" /> Sign out
+            </MenuItem>
+          </Menu>
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <Outlet />
+        </main>
+      </div>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <NotificationCenter open={notifOpen} onClose={() => setNotifOpen(false)} onChanged={loadUnread} />
+    </div>
+  );
+}

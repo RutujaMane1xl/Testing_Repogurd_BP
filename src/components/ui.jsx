@@ -1,0 +1,239 @@
+import { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
+import { Icon } from "./icons.jsx";
+
+/* ---------------- Page header ---------------- */
+export function PageHeader({ title, subtitle, actions }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
+      <div>
+        <h1 className="text-[22px] font-bold text-ink tracking-tight">{title}</h1>
+        {subtitle && <p className="text-dim mt-1 text-sm">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex gap-2 shrink-0">{actions}</div>}
+    </div>
+  );
+}
+
+/* ---------------- Card ---------------- */
+export function Card({ children, className = "", pad = true }) {
+  return <div className={`card ${pad ? "card-pad" : ""} ${className}`}>{children}</div>;
+}
+
+/* ---------------- Spinner ---------------- */
+export function Spinner({ className = "w-4 h-4" }) {
+  return <span className={`inline-block ${className} border-2 border-current/30 border-t-current rounded-full animate-spin`} />;
+}
+
+/* ---------------- Skeleton ---------------- */
+export function Skeleton({ className = "h-4 w-full" }) {
+  return <span className={`skeleton block ${className}`} />;
+}
+
+/* ---------------- Badge ---------------- */
+const BADGE = {
+  slate: "bg-surface2 text-dim",
+  blue: "bg-brand/15 text-brand",
+  brand: "bg-brand/15 text-brand",
+  green: "bg-ok/15 text-ok",
+  yellow: "bg-warn/15 text-warn",
+  red: "bg-danger/15 text-danger",
+  purple: "bg-brand/15 text-brand",
+};
+export function Badge({ children, tone = "slate", dot = false }) {
+  if (dot) {
+    const dc = { green: "bg-ok", red: "bg-danger", yellow: "bg-warn", blue: "bg-brand", brand: "bg-brand", slate: "bg-muted" }[tone] || "bg-muted";
+    const tc = { green: "text-ok", red: "text-danger", yellow: "text-warn", blue: "text-brand", brand: "text-brand", slate: "text-dim" }[tone] || "text-dim";
+    return (
+      <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${tc}`}>
+        <span className={`w-1.5 h-1.5 rounded-full ${dc} ${tone === "blue" || tone === "brand" ? "" : ""}`} />
+        {children}
+      </span>
+    );
+  }
+  return <span className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold ${BADGE[tone] || BADGE.slate}`}>{children}</span>;
+}
+
+/* ---------------- Field / Select ---------------- */
+export function Field({ label, children, hint }) {
+  return (
+    <div>
+      {label && <label className="label">{label}</label>}
+      {children}
+      {hint && <p className="text-[11px] text-muted mt-1.5">{hint}</p>}
+    </div>
+  );
+}
+
+export function Select({ value, onChange, options, className = "" }) {
+  return (
+    <select className={`input ${className}`} value={value} onChange={(e) => onChange(e.target.value)}>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </select>
+  );
+}
+
+/* ---------------- Segmented ---------------- */
+export function Segmented({ value, onChange, options }) {
+  return (
+    <div className="inline-flex p-1 rounded-xl bg-bg border border-line">
+      {options.map((o) => {
+        const active = value === o.value;
+        return (
+          <button key={o.value} type="button" onClick={() => onChange(o.value)}
+            className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-medium transition ${active ? "text-white" : "text-dim hover:text-ink"}`}
+            style={active ? { backgroundImage: "linear-gradient(135deg, rgb(var(--c-accent)), rgb(var(--c-accent2)))" } : undefined}>
+            {o.icon}{o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------- Stat tile ---------------- */
+export function Stat({ icon, label, value, tone = "blue", delta }) {
+  const tones = {
+    blue: "bg-brand/12 text-brand", green: "bg-ok/12 text-ok", yellow: "bg-warn/12 text-warn",
+    red: "bg-danger/12 text-danger", purple: "bg-brand/12 text-brand", slate: "bg-surface2 text-dim",
+  };
+  return (
+    <Card className="card-hover">
+      <div className="flex items-center justify-between">
+        <div className={`w-9 h-9 grid place-items-center rounded-lg ${tones[tone]}`}>{icon}</div>
+        {delta && <span className="text-[11px] font-semibold text-dim">{delta}</span>}
+      </div>
+      <p className="text-[26px] font-bold text-ink mt-3 leading-none">{value}</p>
+      <p className="text-sm text-dim mt-1.5">{label}</p>
+    </Card>
+  );
+}
+
+/* ---------------- Modal ---------------- */
+export function Modal({ open, onClose, title, children, footer, wide, closeOnBackdrop = true, closeOnEsc = true }) {
+  useEffect(() => {
+    const onEsc = (e) => e.key === "Escape" && closeOnEsc && onClose();
+    if (open) window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [open, onClose, closeOnEsc]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center p-4 bg-black/55 backdrop-blur-sm" onClick={closeOnBackdrop ? onClose : undefined}>
+      <div className={`bg-surface border border-line2 rounded-2xl w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[90vh] overflow-auto animate-pop`}
+        style={{ boxShadow: "var(--shadow)" }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+          <h3 className="font-semibold text-ink">{title}</h3>
+          <button onClick={onClose} className="w-7 h-7 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-surface2">
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-5">{children}</div>
+        {footer && <div className="flex justify-end gap-2 px-5 py-4 border-t border-line">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Empty state ---------------- */
+export function EmptyState({ icon = "📭", title, hint, action }) {
+  return (
+    <div className="text-center py-16">
+      <div className="text-4xl mb-3">{icon}</div>
+      <p className="text-ink font-medium">{title}</p>
+      {hint && <p className="text-muted text-sm mt-1">{hint}</p>}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+/* ---------------- Simple table (legacy helper) ---------------- */
+export function Table({ columns, rows, renderRow, empty }) {
+  if (!rows.length) return empty || <EmptyState title="Nothing here yet" />;
+  return (
+    <div className="card overflow-hidden" style={{ padding: 0 }}>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-line bg-surface2/50">
+            {columns.map((c) => <th key={c} className="th">{c}</th>)}
+          </tr>
+        </thead>
+        <tbody>{rows.map(renderRow)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function ErrorText({ children }) {
+  if (!children) return null;
+  return <p className="text-danger text-sm mt-2">{children}</p>;
+}
+
+/* ---------------- Dropdown menu ---------------- */
+export function Menu({ trigger, children, align = "right", width = "w-48" }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("click", onDoc);
+    return () => document.removeEventListener("click", onDoc);
+  }, []);
+  return (
+    <div className="relative" ref={ref}>
+      <span onClick={() => setOpen((o) => !o)}>{trigger}</span>
+      {open && (
+        <div className={`absolute ${align === "right" ? "right-0" : "left-0"} top-[calc(100%+6px)] z-30 ${width} menu-pop`}
+          onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+export function MenuItem({ children, onClick, danger }) {
+  return (
+    <div className={`menu-item ${danger ? "!text-danger hover:!bg-danger/15" : ""}`} onClick={onClick}>{children}</div>
+  );
+}
+export function MenuLabel({ children }) {
+  return <p className="px-2.5 py-1.5 text-[11px] uppercase tracking-wide text-muted font-semibold">{children}</p>;
+}
+export function MenuDivider() { return <div className="h-px bg-line my-1" />; }
+
+/* ---------------- Toasts ---------------- */
+const ToastCtx = createContext(null);
+export function ToastProvider({ children }) {
+  const [toasts, setToasts] = useState([]);
+  const remove = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const push = useCallback((toast) => {
+    const id = Math.random().toString(36).slice(2);
+    setToasts((t) => [...t, { id, ...toast }]);
+    setTimeout(() => remove(id), toast.duration || 3500);
+  }, [remove]);
+  const toast = {
+    success: (title, msg) => push({ tone: "ok", title, msg }),
+    error: (title, msg) => push({ tone: "danger", title, msg }),
+    info: (title, msg) => push({ tone: "brand", title, msg }),
+  };
+  return (
+    <ToastCtx.Provider value={toast}>
+      {children}
+      <div className="fixed bottom-6 right-6 z-[60] space-y-2">
+        {toasts.map((t) => (
+          <div key={t.id} className="animate-toastIn flex items-start gap-3 rounded-xl border bg-surface px-4 py-3 text-sm min-w-[260px] max-w-sm"
+            style={{ boxShadow: "var(--shadow)", borderColor: `rgb(var(--c-${t.tone === "ok" ? "ok" : t.tone === "danger" ? "danger" : "accent"}) / 0.35)` }}>
+            <span className={`w-6 h-6 grid place-items-center rounded-full shrink-0 ${t.tone === "ok" ? "bg-ok/15 text-ok" : t.tone === "danger" ? "bg-danger/15 text-danger" : "bg-brand/15 text-brand"}`}>
+              <Icon name={t.tone === "danger" ? "alert" : "check"} className="w-3.5 h-3.5" />
+            </span>
+            <div className="flex-1">
+              <p className="font-medium text-ink">{t.title}</p>
+              {t.msg && <p className="text-muted text-xs mt-0.5">{t.msg}</p>}
+            </div>
+            <button onClick={() => remove(t.id)} className="text-muted hover:text-ink"><Icon name="x" className="w-3.5 h-3.5" /></button>
+          </div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+export const useToast = () => useContext(ToastCtx);
