@@ -107,7 +107,7 @@ export default function Login() {
             <label className="label">Email address</label>
             <div className="relative mb-4">
               <Icon name="users" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input className="input !pl-9" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />
+              <input className="input !pl-9" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required autoComplete="username" />
             </div>
 
             <div className="flex items-center justify-between mb-1.5">

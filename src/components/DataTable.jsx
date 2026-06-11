@@ -177,7 +177,11 @@ export default function DataTable({
     if (!c.sortable) return null;
     const active = sort?.key === c.key;
     if (!active) return <Icon name="sortArrows" className="w-3.5 h-3.5 opacity-25 group-hover:opacity-50 transition" />;
-    return <Icon name={sort.dir === "asc" ? "chevronUp" : "chevronDown"} className="w-3.5 h-3.5 text-brand" />;
+    return (
+      <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded bg-brand/15 text-brand">
+        <Icon name={sort.dir === "asc" ? "chevronUp" : "chevronDown"} className="w-3 h-3" />
+      </span>
+    );
   };
 
   /* ---------- numeric page window for the footer ---------- */
@@ -194,6 +198,9 @@ export default function DataTable({
 
   return (
     <div className="card overflow-hidden" style={{ padding: 0 }}>
+      <style>{`
+        .dt-row:hover > td:first-child{box-shadow:inset 3px 0 0 0 rgb(var(--c-accent))}
+      `}</style>
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 px-3 py-3 border-b border-line">
         <div className="relative">
@@ -267,7 +274,7 @@ export default function DataTable({
                 return (
                   <th key={c.key} className={`th ${c.headerClassName || ""}`}>
                     <button onClick={() => toggleSort(c)}
-                      className={`group inline-flex items-center gap-1.5 ${activeSort ? "text-ink" : ""} ${c.sortable ? "hover:text-ink" : "cursor-default"}`}>
+                      className={`group inline-flex items-center gap-1.5 ${activeSort ? "text-brand font-semibold" : ""} ${c.sortable ? "hover:text-ink" : "cursor-default"}`}>
                       {c.header} <SortIcon c={c} />
                     </button>
                   </th>
@@ -290,7 +297,7 @@ export default function DataTable({
               return (
                 <Fragment key={id}>
                   <tr onClick={() => onRowClick?.(r)}
-                    className={`group/row border-b border-line/60 ${onRowClick ? "cursor-pointer" : ""} ${isSel ? "bg-brand/5" : "hover:bg-surface2/40"}`}>
+                    className={`dt-row group/row border-b border-line/60 ${onRowClick ? "cursor-pointer" : ""} ${isSel ? "bg-brand/5" : "hover:bg-surface2/40"}`}>
                     {selectable && <td className="cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="accent-[rgb(var(--c-accent))] w-4 h-4 align-middle" checked={isSel} onChange={() => toggleSel(id)} /></td>}
                     {renderExpanded && (
                       <td className="cell" onClick={(e) => e.stopPropagation()}>
@@ -302,7 +309,7 @@ export default function DataTable({
                     {visibleCols.map((c) => <td key={c.key} className={`cell ${c.className || ""}`}>{c.render ? c.render(r) : cellText(c, r)}</td>)}
                     {rowActions && (
                       <td className="cell sticky right-0 bg-surface group-hover/row:bg-surface2 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]" onClick={(e) => e.stopPropagation()}>
-                        {rowActions(r)}
+                        <div className="dt-acts">{rowActions(r)}</div>
                       </td>
                     )}
                   </tr>

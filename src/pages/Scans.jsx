@@ -6,27 +6,38 @@ import { PageHeader, Badge, Stat, useToast } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
+import ScanModal from "../components/ScanModal.jsx";
+import { relativeTime } from "../utils/relativeTime.js";
 
 const statusTone = { completed: "green", running: "blue", queued: "yellow", failed: "red" };
-const typeTone = { full: "blue", security: "red", bug: "yellow", accessibility: "purple", performance: "green" };
-const SCAN_TYPES = ["full", "security", "accessibility", "performance", "bug"];
 const STATUSES = ["completed", "running", "queued", "failed"];
+// Human scope label from a scan's resolved categories ([] = every category).
+const scopeLabel = (s) => {
+  const c = Array.isArray(s.categories) ? s.categories : [];
+  return c.length === 0 ? "All categories" : `${c.length} categor${c.length === 1 ? "y" : "ies"}`;
+};
+// Deterministic monogram (avatar) for a repository name.
+const MONO_COLORS = ["#6366f1", "#0d9488", "#db2777", "#d97706", "#2563eb", "#16a34a", "#9333ea", "#dc2626"];
+const monoColor = (name = "") => MONO_COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % MONO_COLORS.length];
+const monoChar = (name = "") => { const p = name.split(/[-_ ]/).filter(Boolean); return ((p[1] || p[0] || "?")[0] || "?").toUpperCase(); };
 
 export default function Scans() {
   const { can } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const [repos, setRepos] = useState([]);
-  const [filters, setFilters] = useState({ status: "", type: "", repository: "" });
+  const [filters, setFilters] = useState({ status: "", repository: "" });
   const [stats, setStats] = useState({ total: 0, completed: 0, failed: 0, avg: 0 });
   const [reloadKey, setReloadKey] = useState(0);
+  const [rescan, setRescan] = useState(null); // { repo, scanType, categories } for the Run Scan dialog
   const canDelete = can("delete:scans");
+  const canRun = can("run:scans");
 
   useEffect(() => { api.get("/repositories").then(setRepos).catch(() => {}); }, []);
 
   // KPI tiles reflect the current filters (server aggregation).
   useEffect(() => {
-    api.get("/scans/stats" + qs({ repository: filters.repository, scanType: filters.type, status: filters.status }))
+    api.get("/scans/stats" + qs({ repository: filters.repository, status: filters.status }))
       .then(setStats).catch(() => {});
   }, [filters, reloadKey]);
 
@@ -34,7 +45,7 @@ export default function Scans() {
     ({ page, pageSize, sort, dir, q }) =>
       api.get("/scans" + qs({
         page, pageSize, sort, dir, q,
-        repository: filters.repository, scanType: filters.type, status: filters.status,
+        repository: filters.repository, status: filters.status,
       })),
     [filters]
   );
@@ -49,27 +60,77 @@ export default function Scans() {
     } catch (e) { toast.error("Delete failed", e.message); }
   };
 
+  // Rescan: open the Run Scan dialog pre-filled with this scan's repository,
+  // scan type, and the categories it used (checkboxes pre-selected) so the user
+  // can review/adjust before running.
+  const openRescan = (s) => {
+    const repoId = s.repository?._id || s.repository;
+    const repo = repos.find((r) => r._id === repoId);
+    if (!repo) { toast.error("Rescan unavailable", "The repository for this scan no longer exists."); return; }
+    setRescan({ repo, scanType: s.scanType || "full", categories: Array.isArray(s.categories) ? s.categories : [] });
+  };
+
   const columns = [
-    { key: "repository", header: "Repository", sortable: true, className: "text-ink font-medium",
-      exportValue: (s) => s.repository?.name || "—", render: (s) => s.repository?.name || "—" },
-    { key: "scanType", header: "Type", sortable: true,
-      render: (s) => <Badge tone={typeTone[s.scanType] || "slate"}>{s.scanType}</Badge> },
-    { key: "trigger", header: "Trigger", sortable: true, className: "capitalize text-muted" },
-    { key: "findingsCount", header: "Findings", sortable: true, className: "font-semibold text-ink" },
+    { key: "repository", header: "Repository", sortable: true,
+      exportValue: (s) => s.repository?.name || "—",
+      render: (s) => {
+        const name = s.repository?.name || "—";
+        return (
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-lg grid place-items-center text-white text-xs font-extrabold shrink-0" style={{ background: monoColor(name) }}>{monoChar(name)}</span>
+            <div className="min-w-0">
+              <div className="font-semibold text-ink truncate">{name}</div>
+              {s.project?.name && <div className="text-[11px] text-muted truncate leading-tight">{s.project.name}</div>}
+            </div>
+          </div>
+        );
+      } },
+    { key: "categories", header: "Scope", sortable: false,
+      exportValue: (s) => scopeLabel(s),
+      render: (s) => {
+        const all = !(Array.isArray(s.categories) && s.categories.length);
+        return <span className={`inline-flex items-center text-xs font-medium rounded-full px-2.5 py-1 ${all ? "bg-brand/12 text-brand" : "border border-line text-dim"}`}>{scopeLabel(s)}</span>;
+      } },
+    { key: "trigger", header: "Trigger", sortable: true,
+      render: (s) => (
+        <span className="inline-flex items-center gap-1.5 text-xs text-dim capitalize">
+          <Icon name={s.trigger === "scheduled" ? "calendar" : "user"} className="w-3.5 h-3.5 opacity-60" />
+          {s.trigger}
+        </span>
+      ) },
+    { key: "findingsCount", header: "Findings", sortable: true,
+      render: (s) => {
+        const n = s.findingsCount || 0;
+        if (n === 0) return <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ok"><Icon name="check" className="w-3.5 h-3.5" /> Clean</span>;
+        const sc = s.severityCounts || {};
+        const d = sc.danger || 0, w = sc.warn || 0, inf = sc.info || 0, tot = d + w + inf;
+        const tone = n >= 10 ? "text-danger" : "text-warn";
+        return (
+          <div className="flex items-center gap-2.5">
+            <span className={`font-extrabold tabular-nums ${tone}`}>{n.toLocaleString()}</span>
+            {tot > 0 && (
+              <span className="flex w-12 h-1.5 rounded-full overflow-hidden bg-surface2">
+                {d > 0 && <span className="bg-danger h-full" style={{ width: `${(d / tot) * 100}%` }} />}
+                {w > 0 && <span className="bg-warn h-full" style={{ width: `${(w / tot) * 100}%` }} />}
+                {inf > 0 && <span className="bg-brand h-full" style={{ width: `${(inf / tot) * 100}%` }} />}
+              </span>
+            )}
+          </div>
+        );
+      } },
     { key: "durationMs", header: "Duration", sortable: true,
-      exportValue: (s) => (s.durationMs / 1000).toFixed(1) + "s", render: (s) => <span className="text-muted">{(s.durationMs / 1000).toFixed(1)}s</span> },
+      exportValue: (s) => (s.durationMs / 1000).toFixed(1) + "s",
+      render: (s) => <span className="text-muted tabular-nums">{(s.durationMs / 1000).toFixed(1)}s</span> },
     { key: "status", header: "Status", sortable: true, render: (s) => <Badge tone={statusTone[s.status]} dot>{s.status}</Badge> },
     { key: "createdAt", header: "When", sortable: true, hideable: true,
       exportValue: (s) => new Date(s.createdAt).toLocaleString(),
-      render: (s) => <span className="text-muted">{new Date(s.createdAt).toLocaleString()}</span> },
+      render: (s) => <span className="text-dim" title={new Date(s.createdAt).toLocaleString()}>{relativeTime(s.createdAt)}</span> },
   ];
 
   const toolbar = (
     <>
       <FilterSelect icon="repo" value={filters.repository} onChange={(v) => setFilters({ ...filters, repository: v })}
         options={[{ value: "", label: "All repositories" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
-      <FilterSelect value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })}
-        options={[{ value: "", label: "All types" }, ...SCAN_TYPES.map((t) => ({ value: t, label: t }))]} />
       <FilterSelect value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })}
         options={[{ value: "", label: "All statuses" }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
     </>
@@ -77,7 +138,6 @@ export default function Scans() {
 
   const activeChips = [
     filters.repository && { key: "repository", label: `Repo: ${repos.find((r) => r._id === filters.repository)?.name || "—"}` },
-    filters.type && { key: "type", label: `Type: ${filters.type}` },
     filters.status && { key: "status", label: `Status: ${filters.status}` },
   ].filter(Boolean);
   const facets = activeChips.length ? (
@@ -88,7 +148,7 @@ export default function Scans() {
           {c.label}<button onClick={() => setFilters({ ...filters, [c.key]: "" })} className="hover:text-ink"><Icon name="x" className="w-3 h-3" /></button>
         </span>
       ))}
-      <button onClick={() => setFilters({ status: "", type: "", repository: "" })} className="text-xs text-muted hover:text-ink ml-1">Clear all</button>
+      <button onClick={() => setFilters({ status: "", repository: "" })} className="text-xs text-muted hover:text-ink ml-1">Clear all</button>
     </>
   ) : null;
 
@@ -110,13 +170,34 @@ export default function Scans() {
         selectable={canDelete} onRowClick={(s) => navigate(`/scans/${s._id}`)} emptyIcon="⟳" emptyTitle="No matching scans"
         emptyHint="Adjust the filters, or run a scan from a repository."
         rowActions={(s) => (
-          <button onClick={() => navigate(`/scans/${s._id}`)} className="text-muted hover:text-ink" title="View findings"><Icon name="eye" className="w-4 h-4" /></button>
+          <div className="flex items-center gap-1.5">
+            {canRun && (
+              <button
+                onClick={(e) => { e.stopPropagation(); openRescan(s); }}
+                className="text-muted hover:text-brand"
+                title={`Rescan ${s.repository?.name || "repository"} (${s.scanType})`}
+              >
+                <Icon name="refresh" className="w-4 h-4" />
+              </button>
+            )}
+            <button onClick={() => navigate(`/scans/${s._id}`)} className="text-muted hover:text-ink" title="View findings"><Icon name="eye" className="w-4 h-4" /></button>
+          </div>
         )}
         bulkActions={(ids, clear) => (
           <button onClick={() => bulkDelete(ids, clear)} className="px-2.5 py-1 rounded-lg bg-danger/12 border border-danger/40 text-danger text-xs inline-flex items-center gap-1.5">
             <Icon name="trash" className="w-3.5 h-3.5" /> Delete selected
           </button>
         )}
+      />
+
+      {/* Rescan: Run Scan dialog pre-filled with the row's repo, type, and categories. */}
+      <ScanModal
+        open={!!rescan}
+        onClose={() => setRescan(null)}
+        repo={rescan?.repo}
+        initialScanType={rescan?.scanType}
+        initialCategories={rescan?.categories}
+        onDone={reload}
       />
     </div>
   );

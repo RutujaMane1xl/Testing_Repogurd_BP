@@ -117,7 +117,7 @@ export default function ScanDetail() {
           <h1 className="text-[22px] font-bold text-ink tracking-tight">{scan.repository?.name || "Repository"}</h1>
           <div className="flex items-center gap-2 mt-2 text-sm text-dim">
             <Badge tone={statusTone[scan.status]} dot>{scan.status}</Badge>
-            <span className="capitalize">{scan.scanType} scan</span>
+            <span>{(Array.isArray(scan.categories) && scan.categories.length) ? `${scan.categories.length} categories` : "All categories"}</span>
             <span className="text-line2">·</span>
             <span className="capitalize">{scan.trigger}</span>
             <span className="text-line2">·</span>

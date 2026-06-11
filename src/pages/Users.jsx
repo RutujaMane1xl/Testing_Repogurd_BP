@@ -105,9 +105,9 @@ export default function Users() {
           <button className="btn-primary" onClick={create} disabled={saving || !form.name || !form.email || !form.password}>{saving ? <Spinner /> : "Create"}</button>
         </>}>
         <div className="space-y-4">
-          <Field label="Full name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-          <Field label="Email"><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-          <Field label="Temporary password"><input className="input" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+          <Field label="Full name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Priya Shah" /></Field>
+          <Field label="Email"><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@company.com" /></Field>
+          <Field label="Temporary password"><input className="input" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="They'll change it on first login" /></Field>
           <Field label="Role">
             <Select value={form.role} onChange={(v) => setForm({ ...form, role: v })}
               options={[{ value: "", label: "No role (no access)" }, ...roles.map((r) => ({ value: r._id, label: r.name }))]} />

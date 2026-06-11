@@ -202,16 +202,16 @@ export default function Projects() {
       >
         <div className="space-y-4">
           <Field label="Project name">
-            <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Mobile App Backend" />
           </Field>
           <Field label="Description">
-            <textarea className="input" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            <textarea className="input" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What this project covers (optional)" />
           </Field>
           <Field label="Environment">
             <Select value={form.environment} onChange={(v) => setForm({ ...form, environment: v })} options={ENVS} />
           </Field>
           <Field label="Timezone (IANA)">
-            <input className="input" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
+            <input className="input" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="e.g. America/New_York" />
           </Field>
           <ErrorText>{error}</ErrorText>
         </div>

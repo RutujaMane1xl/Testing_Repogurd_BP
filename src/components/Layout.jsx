@@ -24,6 +24,7 @@ const NAV = [
     { to: "/users", label: "Users", icon: "users", perm: "view:users" },
     { to: "/roles", label: "Roles & Permissions", icon: "shield", perm: "manage:roles" },
     { to: "/custom-patterns", label: "Custom Patterns", icon: "braces", perm: "manage:patterns" },
+    { to: "/audit", label: "Audit Log", icon: "activity", perm: "manage:system" },
     { to: "/settings", label: "Settings", icon: "settings", perm: "manage:smtp" },
   ]},
   { group: "Account", items: [
@@ -35,6 +36,7 @@ const CRUMB = {
   "/": "Dashboard", "/reports": "Reports", "/projects": "Projects", "/repositories": "Repositories",
   "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "Users",
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
+  "/custom-patterns": "Custom Patterns", "/audit": "Audit Log",
 };
 
 export default function Layout() {

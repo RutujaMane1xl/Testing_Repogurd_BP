@@ -98,7 +98,7 @@ export default function Profile() {
         <Card>
           <SectionTitle icon="users">Contact information</SectionTitle>
           <div className="space-y-4">
-            <Field label="Full name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="Full name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Your full name" /></Field>
             <Field label="Email" hint="Email is managed by an administrator.">
               <input className="input opacity-60 cursor-not-allowed" value={user.email} disabled />
             </Field>
@@ -153,9 +153,9 @@ export default function Profile() {
         <Card>
           <SectionTitle icon="lock">Change password</SectionTitle>
           <div className="space-y-4">
-            <Field label="Current password"><input className="input" type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} /></Field>
-            <Field label="New password" hint="At least 8 characters."><input className="input" type="password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} /></Field>
-            <Field label="Confirm new password"><input className="input" type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
+            <Field label="Current password"><input className="input" type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} placeholder="Your current password" /></Field>
+            <Field label="New password" hint="At least 8 characters."><input className="input" type="password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} placeholder="At least 8 characters" /></Field>
+            <Field label="Confirm new password"><input className="input" type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} placeholder="Re-enter new password" /></Field>
             <ErrorText>{pwErr}</ErrorText>
             <button className="btn-primary" onClick={changePw} disabled={savingPw || !pw.currentPassword || !pw.newPassword}>{savingPw ? <Spinner /> : "Update password"}</button>
           </div>

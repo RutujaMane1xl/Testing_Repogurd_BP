@@ -1,16 +1,26 @@
-import { useEffect, useState } from "react";
-import { api } from "../api.js";
+import { useCallback, useEffect, useState } from "react";
+import { api, qs } from "../api.js";
 import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
+import FilterSelect from "../components/FilterSelect.jsx";
 
 // Suggested categories (free-form — type your own too).
 const CATEGORIES = [
-  "security", "functional", "performance", "accessibility", "seo", "uiux",
-  "domains", "urls", "api", "env", "secrets", "credentials", "pii",
-  "links", "network", "contact",
+  "auth", "injection", "passwords", "api", "cloud", "ai", "security",
+  "functional", "performance", "accessibility", "seo", "uiux", "domains",
+  "urls", "env", "secrets", "credentials", "pii", "links", "network", "contact",
 ];
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 const sevTone = { critical: "red", high: "red", medium: "yellow", low: "blue", info: "slate" };
+
+// Display order + short labels for the category summary strip. Categories not
+// listed here fall back to a capitalized id, so user-defined ones still appear.
+const CAT_ORDER = ["auth", "injection", "passwords", "api", "cloud", "ai", "secrets"];
+const CAT_LABELS = {
+  auth: "Authentication", injection: "Injection", passwords: "Passwords",
+  api: "API & web", cloud: "Cloud", ai: "AI / LLM", secrets: "Secrets",
+};
+const catLabel = (id) => CAT_LABELS[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : id);
 
 const blank = {
   name: "", description: "", category: "security", matchType: "keyword",
@@ -20,7 +30,14 @@ const blank = {
 
 export default function CustomPatterns() {
   const toast = useToast();
-  const [patterns, setPatterns] = useState(null);
+  const [filters, setFilters] = useState({ category: "", severity: "", enabled: "" });
+  const [query, setQuery] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(9);
+  const [data, setData] = useState(null); // { rows, total, filtered }
+  const [stats, setStats] = useState(null); // { total, byCategory }
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(blank);
@@ -28,8 +45,28 @@ export default function CustomPatterns() {
   const [saving, setSaving] = useState(false);
   const [test, setTest] = useState({ sample: "", result: null });
 
-  const load = () => api.get("/custom-patterns").then(setPatterns).catch(() => setPatterns([]));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { const t = setTimeout(() => setDebouncedQ(query), 300); return () => clearTimeout(t); }, [query]);
+  const filterKey = JSON.stringify([filters, debouncedQ, pageSize]);
+  useEffect(() => { setPage((p) => (p === 1 ? p : 1)); }, [filterKey]);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    return api
+      .get("/custom-patterns" + qs({ page, pageSize, q: debouncedQ, category: filters.category, severity: filters.severity, enabled: filters.enabled }))
+      .then((res) => {
+        const d = { rows: res.rows || [], total: res.total || 0, filtered: res.filtered ?? 0 };
+        setData(d);
+        const tp = Math.max(1, Math.ceil(d.filtered / pageSize));
+        if (page > tp) setPage(tp);
+      })
+      .catch(() => setData({ rows: [], total: 0, filtered: 0 }))
+      .finally(() => setLoading(false));
+  }, [page, pageSize, debouncedQ, filters]);
+  useEffect(() => { load(); }, [load]);
+
+  // Category counts for the summary strip (across ALL rules, not the current filter).
+  const loadStats = useCallback(() => api.get("/custom-patterns/stats").then(setStats).catch(() => setStats(null)), []);
+  useEffect(() => { loadStats(); }, [loadStats]);
 
   const openCreate = () => { setEditing(null); setForm(blank); setError(""); setTest({ sample: "", result: null }); setOpen(true); };
   const openEdit = (p) => {
@@ -49,11 +86,11 @@ export default function CustomPatterns() {
       if (editing) await api.put(`/custom-patterns/${editing._id}`, payload());
       else await api.post("/custom-patterns", payload());
       toast.success(editing ? "Rule updated" : "Rule created");
-      setOpen(false); load();
+      setOpen(false); load(); loadStats();
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
   const toggle = async (p) => { await api.post(`/custom-patterns/${p._id}/toggle`); load(); };
-  const remove = async (p) => { if (confirm(`Delete rule "${p.name}"?`)) { await api.del(`/custom-patterns/${p._id}`); load(); toast.success("Rule deleted"); } };
+  const remove = async (p) => { if (confirm(`Delete rule "${p.name}"?`)) { await api.del(`/custom-patterns/${p._id}`); load(); loadStats(); toast.success("Rule deleted"); } };
 
   const runTest = async () => {
     try {
@@ -62,7 +99,15 @@ export default function CustomPatterns() {
     } catch (e) { setTest((t) => ({ ...t, result: { error: e.message } })); }
   };
 
-  if (!patterns) return <div className="grid place-items-center py-20 text-muted"><Spinner className="w-6 h-6" /></div>;
+  const rows = data?.rows || [];
+  const filtered = data?.filtered || 0;
+  const totalPages = Math.max(1, Math.ceil(filtered / pageSize));
+  const start = filtered === 0 ? 0 : (page - 1) * pageSize + 1;
+  const end = Math.min(page * pageSize, filtered);
+  const hasFilters = filters.category || filters.severity || filters.enabled || debouncedQ;
+  let sPg = Math.max(1, page - 2); let ePg = Math.min(totalPages, sPg + 4); sPg = Math.max(1, ePg - 4);
+  const pageNums = Array.from({ length: ePg - sPg + 1 }, (_, i) => sPg + i);
+  const pgBtn = "w-9 h-9 grid place-items-center rounded-lg border border-line text-muted hover:text-ink disabled:opacity-40 disabled:hover:text-muted text-sm";
 
   return (
     <div>
@@ -70,13 +115,59 @@ export default function CustomPatterns() {
         subtitle="Define your own scanning rules across any category. Each rule can set severity, auto-bug creation, notifications and file exclusions."
         actions={<button className="btn-primary" onClick={openCreate}><Icon name="plus" className="w-4 h-4" /> New Rule</button>} />
 
-      {patterns.length === 0 ? (
-        <EmptyState icon="⚡" title="No custom rules yet"
-          hint="Add a rule to scan for your own keywords, regexes, domains, endpoints or secrets."
-          action={<button className="btn-primary" onClick={openCreate}><Icon name="plus" className="w-4 h-4" /> New Rule</button>} />
+      {/* category summary strip — counts across all rules; click to filter */}
+      {stats && stats.total > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <span className="text-xs text-muted font-medium mr-1">By category:</span>
+          <button onClick={() => setFilters({ ...filters, category: "" })}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition ${!filters.category ? "bg-brand text-white border-brand" : "bg-surface border-line text-dim hover:text-ink hover:border-line2"}`}>
+            All <span className={`px-1.5 rounded-full text-[10px] font-bold ${!filters.category ? "bg-white/20" : "bg-surface2 text-muted"}`}>{stats.total}</span>
+          </button>
+          {[...CAT_ORDER.filter((id) => stats.byCategory[id]), ...Object.keys(stats.byCategory).filter((id) => !CAT_ORDER.includes(id)).sort()].map((id) => {
+            const active = filters.category === id;
+            return (
+              <button key={id} onClick={() => setFilters({ ...filters, category: active ? "" : id })}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition ${active ? "bg-brand text-white border-brand" : "bg-surface border-line text-dim hover:text-ink hover:border-line2"}`}>
+                {catLabel(id)} <span className={`px-1.5 rounded-full text-[10px] font-bold ${active ? "bg-white/20" : "bg-surface2 text-muted"}`}>{stats.byCategory[id]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* toolbar: server-side search + filters + page size */}
+      <div className="card flex flex-wrap items-center gap-2 mb-5" style={{ padding: "10px 12px" }}>
+        <div className="relative flex-1 min-w-[220px]">
+          <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, pattern or description…"
+            className="w-full bg-surface2 border border-line rounded-lg pl-9 pr-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-brand/60 focus:bg-surface transition" />
+        </div>
+        <FilterSelect icon="braces" value={filters.category} onChange={(v) => setFilters({ ...filters, category: v })}
+          options={[{ value: "", label: "All categories" }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]} />
+        <FilterSelect value={filters.severity} onChange={(v) => setFilters({ ...filters, severity: v })}
+          options={[{ value: "", label: "All severities" }, ...SEVERITIES.map((s) => ({ value: s, label: s }))]} />
+        <FilterSelect value={filters.enabled} onChange={(v) => setFilters({ ...filters, enabled: v })}
+          options={[{ value: "", label: "All states" }, { value: "true", label: "Enabled" }, { value: "false", label: "Disabled" }]} />
+        <div className="flex-1" />
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <span>Per page</span>
+          <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}
+            className="bg-bg border border-line rounded-lg px-2 py-1 text-sm text-ink">
+            {[9, 18, 30, 60].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {!data ? (
+        <div className="grid place-items-center py-16"><Spinner className="w-6 h-6" /></div>
+      ) : rows.length === 0 ? (
+        <EmptyState icon="⚡"
+          title={hasFilters ? "No matching rules" : "No custom rules yet"}
+          hint={hasFilters ? "Adjust the search or filters." : "Add a rule to scan for your own keywords, regexes, domains, endpoints or secrets."}
+          action={!hasFilters && <button className="btn-primary" onClick={openCreate}><Icon name="plus" className="w-4 h-4" /> New Rule</button>} />
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {patterns.map((p) => (
+        <div className={`grid sm:grid-cols-2 lg:grid-cols-3 gap-4 transition ${loading ? "opacity-60 pointer-events-none" : ""}`}>
+          {rows.map((p) => (
             <Card key={p._id} className="card-hover flex flex-col">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -111,6 +202,28 @@ export default function CustomPatterns() {
         </div>
       )}
 
+      {/* server-side pagination footer */}
+      {filtered > 0 && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 mt-5" style={{ padding: "12px 16px" }}>
+          <div className="text-sm text-muted">
+            Showing <b className="text-ink">{start.toLocaleString()}–{end.toLocaleString()}</b> of{" "}
+            <b className="text-ink">{filtered.toLocaleString()}</b> rules
+          </div>
+          <div className="flex items-center gap-1">
+            <button disabled={page === 1} onClick={() => setPage(1)} className={pgBtn} title="First">«</button>
+            <button disabled={page === 1} onClick={() => setPage(page - 1)} className={pgBtn} title="Previous">‹</button>
+            {pageNums.map((n) => (
+              <button key={n} onClick={() => setPage(n)}
+                className={`min-w-9 h-9 px-2 grid place-items-center rounded-lg border text-sm font-medium ${n === page ? "bg-brand text-white border-brand" : "border-line text-muted hover:text-ink"}`}>
+                {n}
+              </button>
+            ))}
+            <button disabled={page === totalPages} onClick={() => setPage(page + 1)} className={pgBtn} title="Next">›</button>
+            <button disabled={page === totalPages} onClick={() => setPage(totalPages)} className={pgBtn} title="Last">»</button>
+          </div>
+        </div>
+      )}
+
       <Modal open={open} onClose={() => setOpen(false)} wide title={editing ? "Edit Rule" : "New Custom Rule"}
         footer={<>
           <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
@@ -120,7 +233,7 @@ export default function CustomPatterns() {
           <div className="grid sm:grid-cols-2 gap-4">
             <Field label="Rule name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Internal API host" /></Field>
             <Field label="Category">
-              <input className="input" list="cp-cats" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value.toLowerCase() })} />
+              <input className="input" list="cp-cats" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value.toLowerCase() })} placeholder="e.g. injection, secrets, api" />
               <datalist id="cp-cats">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
             </Field>
           </div>
@@ -170,7 +283,7 @@ export default function CustomPatterns() {
           </label>
 
           <Field label="Description / suggested fix (optional)">
-            <textarea className="input" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            <textarea className="input" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What this flags and how to fix it (shown on findings)" />
           </Field>
 
           <Field label="Exclusions (one path substring or glob per line)">

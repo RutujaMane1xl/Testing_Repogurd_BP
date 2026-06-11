@@ -17,6 +17,7 @@ import Notifications from "./pages/Notifications.jsx";
 import Settings from "./pages/Settings.jsx";
 import Profile from "./pages/Profile.jsx";
 import CustomPatterns from "./pages/CustomPatterns.jsx";
+import AuditLog from "./pages/AuditLog.jsx";
 
 export default function App() {
   return (
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/custom-patterns" element={<CustomPatterns />} />
+        <Route path="/audit" element={<AuditLog />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

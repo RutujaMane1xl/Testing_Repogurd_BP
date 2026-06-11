@@ -1,23 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
-import { Modal, Field, Select, Spinner } from "./ui.jsx";
+import { Modal, Spinner } from "./ui.jsx";
 import { Icon } from "./icons.jsx";
 import CategoryPicker from "./CategoryPicker.jsx";
 
-const SCAN_TYPES = [
-  { value: "full", label: "Full Scan" },
-  { value: "security", label: "Security Scan" },
-  { value: "accessibility", label: "Accessibility Scan" },
-  { value: "performance", label: "Performance Scan" },
-  { value: "bug", label: "Bug Scan" },
-];
-
 const STEPS = [
-  { key: "clone", label: "Clone" },
-  { key: "scan", label: "Scan files" },
-  { key: "detect", label: "Detect" },
-  { key: "report", label: "Report" },
+  { key: "clone", label: "Clone", sub: "fetch repo" },
+  { key: "scan", label: "Scan files", sub: "read & match" },
+  { key: "detect", label: "Detect", sub: "dedupe" },
+  { key: "report", label: "Report", sub: "build" },
 ];
 // Map a backend phase to the active step index.
 const PHASE_STEP = { queued: 0, cloning: 0, scanning: 1, analyzing: 2, finalizing: 3, completed: 4, failed: 1 };
@@ -26,8 +18,8 @@ const PHASE_LABEL = {
   analyzing: "Analyzing findings…", finalizing: "Generating report…", completed: "Done", failed: "Failed",
 };
 
-/** props: open, onClose, repo, onDone */
-export default function ScanModal({ open, onClose, repo, onDone }) {
+/** props: open, onClose, repo, onDone, initialScanType, initialCategories */
+export default function ScanModal({ open, onClose, repo, onDone, initialScanType = "full", initialCategories }) {
   const navigate = useNavigate();
   const [scanType, setScanType] = useState("full");
   const [categories, setCategories] = useState([]);
@@ -38,16 +30,25 @@ export default function ScanModal({ open, onClose, repo, onDone }) {
   const [prog, setProg] = useState({ progress: 0, phase: "queued", filesScanned: 0, findingsCount: 0, totalFiles: 0, currentFile: "" });
   const [result, setResult] = useState(null);
   const [elapsed, setElapsed] = useState(0);
+  const [catTotal, setCatTotal] = useState(0); // total available categories (for "N of M")
   const startRef = useRef(0);
+
+  // Total category count so the progress view can show "Categories: N of M".
+  useEffect(() => {
+    if (!open) return;
+    api.get("/patterns").then((c) => setCatTotal((c.categories || []).length)).catch(() => {});
+  }, [open]);
 
   useEffect(() => {
     if (open) {
-      setScanType("full");
-      setCategories(repo?.scanCategories || []);
+      setScanType(initialScanType || "full");
+      // Pre-select the previous scan's categories when rescanning; otherwise the
+      // repo's saved default ([] = all categories).
+      setCategories(initialCategories?.length ? initialCategories : (repo?.scanCategories || []));
       setStage("config"); setError(""); setScanId(null); setResult(null);
       setProg({ progress: 0, phase: "queued", filesScanned: 0, findingsCount: 0, totalFiles: 0, currentFile: "" });
     }
-  }, [open, repo]);
+  }, [open, repo, initialScanType, initialCategories]);
 
   // Elapsed-time ticker while scanning.
   useEffect(() => {
@@ -91,6 +92,9 @@ export default function ScanModal({ open, onClose, repo, onDone }) {
   const pct = stage === "complete" ? 100 : Math.max(0, Math.min(100, Math.round(prog.progress || 0)));
   const dur = result ? (result.durationMs / 1000).toFixed(1) : elapsed.toFixed(1);
   const highRisk = (result?.findings || []).filter((f) => f.severity === "danger").length;
+  const selCount = categories.length === 0 ? catTotal : categories.length; // [] = all
+  const sc = prog.severityCounts || {};
+  const sevDanger = sc.danger || 0, sevWarn = sc.warn || 0, sevInfo = sc.info || 0;
 
   const title =
     stage === "scanning" ? `Running scan · ${repo?.name || ""}` :
@@ -146,9 +150,6 @@ export default function ScanModal({ open, onClose, repo, onDone }) {
       {/* ---------- CONFIG ---------- */}
       {stage === "config" && (
         <div className="space-y-5">
-          <Field label="Scan type">
-            <Select value={scanType} onChange={setScanType} options={SCAN_TYPES} />
-          </Field>
           <div>
             <label className="label">Patterns to check</label>
             <p className="text-[11px] text-muted mb-2">Leave all selected for a complete scan, or narrow to specific categories.</p>
@@ -168,7 +169,14 @@ export default function ScanModal({ open, onClose, repo, onDone }) {
           <div className="h-3 rounded-full bg-surface2 border border-line overflow-hidden">
             <div className="relative h-full rounded-full bg-ok transition-[width] duration-500 awt-shimmer" style={{ width: `${Math.max(pct, 3)}%` }} />
           </div>
-          <p className="mt-2 text-xs text-muted font-mono truncate">
+          {/* categories + files counters */}
+          <div className="flex justify-between mt-2 text-[11px] text-muted">
+            <span>Categories: <b className="text-dim">{selCount}{catTotal ? ` of ${catTotal}` : ""}</b></span>
+            {prog.totalFiles > 0 && (
+              <span><b className="text-dim tabular-nums">{Number(prog.filesScanned || 0).toLocaleString()}</b> / <b className="text-dim tabular-nums">{Number(prog.totalFiles).toLocaleString()}</b> files</span>
+            )}
+          </div>
+          <p className="mt-1.5 text-xs text-muted font-mono truncate">
             <span className="text-dim">›</span> {prog.currentFile ? `scanning ${prog.currentFile}` : (PHASE_LABEL[prog.phase] || "working…").toLowerCase()}
           </p>
 
@@ -186,6 +194,7 @@ export default function ScanModal({ open, onClose, repo, onDone }) {
                       : <span className="text-[11px] font-bold">{i + 1}</span>}
                   </div>
                   <div className={`text-[11px] font-semibold ${done || active ? "text-dim" : "text-muted"}`}>{s.label}</div>
+                  <div className="text-[9px] text-muted mt-px">{s.sub}</div>
                 </div>
               );
             })}
@@ -204,6 +213,17 @@ export default function ScanModal({ open, onClose, repo, onDone }) {
               </div>
             ))}
           </div>
+
+          {/* live severity breakdown */}
+          {(sevDanger + sevWarn + sevInfo) > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3">
+              {[["High-risk", sevDanger, "bg-danger"], ["Medium", sevWarn, "bg-warn"], ["Low", sevInfo, "bg-brand"]].map(([l, n, dot]) => (
+                <span key={l} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-dim bg-surface2 border border-line rounded-full px-2.5 py-1">
+                  <span className={`w-2 h-2 rounded-full ${dot}`} /> <span className="tabular-nums">{n}</span> {l}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

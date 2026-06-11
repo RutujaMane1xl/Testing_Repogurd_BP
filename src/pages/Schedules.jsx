@@ -5,6 +5,7 @@ import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, Err
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
+import CategoryPicker from "../components/CategoryPicker.jsx";
 
 const STATUS = ["active", "paused"];
 const FREQ = ["hourly", "daily", "weekly", "monthly", "custom"];
@@ -16,12 +17,18 @@ const FREQUENCIES = [
   { value: "monthly", label: "Monthly" },
   { value: "custom", label: "Custom Cron" },
 ];
-const SCAN_TYPES = ["full", "security", "accessibility", "performance", "bug"].map((v) => ({ value: v, label: v }));
 const TIMEZONES = ["UTC", "America/New_York", "Europe/London", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney"].map((v) => ({ value: v, label: v }));
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// Human scope label from a schedule's category selection ([] = every category).
+const scopeLabel = (s) => {
+  const c = Array.isArray(s.scanCategories) ? s.scanCategories : [];
+  return c.length === 0 ? "All categories" : `${c.length} categor${c.length === 1 ? "y" : "ies"}`;
+};
 
 const empty = {
   name: "", repository: "", scanType: "full", frequency: "daily",
+  // Default to the security rule-pack categories (same as Run Scan); [] = all.
+  scanCategories: ["auth", "injection", "passwords", "api", "cloud", "ai"],
   everyHours: 6, times: ["02:00"], weekdays: [1], dayOfMonth: 1,
   cronExpression: "0 0 * * *", timezone: "UTC",
 };
@@ -62,7 +69,8 @@ export default function Schedules() {
     { key: "name", header: "Name", sortable: true, className: "text-ink font-medium" },
     { key: "repository", header: "Repository", exportValue: (s) => s.repository?.name || "—",
       render: (s) => <span className="text-dim">{s.repository?.name || "—"}</span> },
-    { key: "scanType", header: "Type", sortable: true, className: "capitalize" },
+    { key: "scanCategories", header: "Scope", sortable: false,
+      exportValue: (s) => scopeLabel(s), render: (s) => <span className="text-dim">{scopeLabel(s)}</span> },
     { key: "frequency", header: "Frequency", sortable: true,
       exportValue: (s) => `${s.frequency} (${s.timezone})`,
       render: (s) => <span className="capitalize">{s.frequency} <span className="text-muted">({s.timezone})</span></span> },
@@ -130,28 +138,33 @@ export default function Schedules() {
           <button className="btn-primary" onClick={create} disabled={saving || !form.name || !form.repository}>{saving ? <Spinner /> : "Create"}</button>
         </>}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Schedule name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label="Schedule name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Nightly security scan" /></Field>
           <Field label="Repository">
             <Select value={form.repository} onChange={(v) => setForm({ ...form, repository: v })}
               options={[{ value: "", label: "Select…" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
           </Field>
-          <Field label="Scan type"><Select value={form.scanType} onChange={(v) => setForm({ ...form, scanType: v })} options={SCAN_TYPES} /></Field>
           <Field label="Frequency"><Select value={form.frequency} onChange={(v) => setForm({ ...form, frequency: v })} options={FREQUENCIES} /></Field>
 
           {form.frequency === "hourly" && (
-            <Field label="Every X hours"><input type="number" min="1" max="23" className="input" value={form.everyHours} onChange={(e) => setForm({ ...form, everyHours: +e.target.value })} /></Field>
+            <Field label="Every X hours"><input type="number" min="1" max="23" className="input" value={form.everyHours} onChange={(e) => setForm({ ...form, everyHours: +e.target.value })} placeholder="6" /></Field>
           )}
           {["daily", "weekly", "monthly"].includes(form.frequency) && (
-            <Field label="Time (HH:mm)"><input className="input" value={form.times[0]} onChange={(e) => setForm({ ...form, times: [e.target.value] })} /></Field>
+            <Field label="Time (HH:mm)"><input className="input" value={form.times[0]} onChange={(e) => setForm({ ...form, times: [e.target.value] })} placeholder="02:00" /></Field>
           )}
           {form.frequency === "monthly" && (
-            <Field label="Day of month"><input type="number" min="1" max="31" className="input" value={form.dayOfMonth} onChange={(e) => setForm({ ...form, dayOfMonth: +e.target.value })} /></Field>
+            <Field label="Day of month"><input type="number" min="1" max="31" className="input" value={form.dayOfMonth} onChange={(e) => setForm({ ...form, dayOfMonth: +e.target.value })} placeholder="1" /></Field>
           )}
           {form.frequency === "custom" && (
-            <Field label="Cron expression"><input className="input font-mono" value={form.cronExpression} onChange={(e) => setForm({ ...form, cronExpression: e.target.value })} /></Field>
+            <Field label="Cron expression"><input className="input font-mono" value={form.cronExpression} onChange={(e) => setForm({ ...form, cronExpression: e.target.value })} placeholder="0 0 * * *" /></Field>
           )}
 
           <Field label="Timezone"><Select value={form.timezone} onChange={(v) => setForm({ ...form, timezone: v })} options={TIMEZONES} /></Field>
+
+          <div className="sm:col-span-2">
+            <label className="label">Patterns to check</label>
+            <p className="text-[11px] text-muted mb-2">Choose which categories this recurring scan checks. Leave all selected for a full scan.</p>
+            <CategoryPicker value={form.scanCategories} onChange={(v) => setForm({ ...form, scanCategories: v })} />
+          </div>
 
           {form.frequency === "weekly" && (
             <div className="col-span-2">

@@ -52,15 +52,15 @@ function SmtpTab() {
   return (
     <Card className="max-w-2xl">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Field label="SMTP Host"><input className="input" value={cfg.host || ""} onChange={(e) => setCfg({ ...cfg, host: e.target.value })} /></Field>
-        <Field label="SMTP Port"><input className="input" type="number" value={cfg.port || 587} onChange={(e) => setCfg({ ...cfg, port: +e.target.value })} /></Field>
-        <Field label="Username"><input className="input" value={cfg.username || ""} onChange={(e) => setCfg({ ...cfg, username: e.target.value })} /></Field>
+        <Field label="SMTP Host"><input className="input" value={cfg.host || ""} onChange={(e) => setCfg({ ...cfg, host: e.target.value })} placeholder="smtp.gmail.com" /></Field>
+        <Field label="SMTP Port"><input className="input" type="number" value={cfg.port || 587} onChange={(e) => setCfg({ ...cfg, port: +e.target.value })} placeholder="587" /></Field>
+        <Field label="Username"><input className="input" value={cfg.username || ""} onChange={(e) => setCfg({ ...cfg, username: e.target.value })} placeholder="SMTP username / email" /></Field>
         <Field label={`Password ${cfg.hasPassword ? "(set — leave blank to keep)" : ""}`}>
-          <input className="input" type="password" value={cfg.password || ""} onChange={(e) => setCfg({ ...cfg, password: e.target.value })} />
+          <input className="input" type="password" value={cfg.password || ""} onChange={(e) => setCfg({ ...cfg, password: e.target.value })} placeholder={cfg.hasPassword ? "•••••••• (unchanged)" : "SMTP password / app password"} />
         </Field>
         <Field label="Encryption"><Select value={cfg.encryption || "tls"} onChange={(v) => setCfg({ ...cfg, encryption: v })} options={ENCRYPTION} /></Field>
-        <Field label="Sender Name"><input className="input" value={cfg.senderName || ""} onChange={(e) => setCfg({ ...cfg, senderName: e.target.value })} /></Field>
-        <Field label="Sender Email"><input className="input" value={cfg.senderEmail || ""} onChange={(e) => setCfg({ ...cfg, senderEmail: e.target.value })} /></Field>
+        <Field label="Sender Name"><input className="input" value={cfg.senderName || ""} onChange={(e) => setCfg({ ...cfg, senderName: e.target.value })} placeholder="e.g. RepoGuard Security" /></Field>
+        <Field label="Sender Email"><input className="input" value={cfg.senderEmail || ""} onChange={(e) => setCfg({ ...cfg, senderEmail: e.target.value })} placeholder="noreply@yourcompany.com" /></Field>
       </div>
 
       <div className="flex items-center gap-3 mt-5">
@@ -143,10 +143,10 @@ function TemplatesTab() {
         </>}>
         {editing && (
           <div className="space-y-4">
-            <Field label="Template name"><input className="input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
-            <Field label="Subject"><input className="input" value={editing.subject} onChange={(e) => setEditing({ ...editing, subject: e.target.value })} /></Field>
+            <Field label="Template name"><input className="input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Welcome email" /></Field>
+            <Field label="Subject"><input className="input" value={editing.subject} onChange={(e) => setEditing({ ...editing, subject: e.target.value })} placeholder="e.g. Welcome to {{appName}}" /></Field>
             <Field label="Body (HTML, supports {{variables}})">
-              <textarea className="input font-mono text-xs" rows={8} value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} />
+              <textarea className="input font-mono text-xs" rows={8} value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} placeholder="<p>Hello {{name}}, …</p>" />
             </Field>
             <Field label="Recipients override (optional)">
               <EmailChips value={editing.recipients || []} onChange={(r) => setEditing({ ...editing, recipients: r })}

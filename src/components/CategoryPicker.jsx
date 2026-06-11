@@ -35,6 +35,7 @@ export default function CategoryPicker({ value = [], onChange }) {
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs text-dim">
           {allSelected ? "Scanning ALL pattern categories" : `${value.length} categor${value.length === 1 ? "y" : "ies"} selected`}
+          <span className="text-muted"> · {catalog.categories.length} categories · {catalog.patterns.length} patterns</span>
         </p>
         <button type="button" className="text-xs text-brand hover:underline" onClick={() => onChange([])}>
           Select all
@@ -57,7 +58,8 @@ export default function CategoryPicker({ value = [], onChange }) {
                 <span className={`w-4 h-4 grid place-items-center rounded border ${active ? "bg-brand border-brand text-[#07101f]" : "border-line2"}`}>
                   {active && <Icon name="check" className="w-3 h-3" />}
                 </span>
-                <span className="text-sm font-medium text-ink">{cat.name}</span>
+                <span className="text-sm font-medium text-ink flex-1 min-w-0 truncate">{cat.name}</span>
+                <span className="text-[10px] font-bold text-brand bg-brand/10 rounded-full px-2 py-0.5 shrink-0">{pats.length}</span>
               </div>
               <p className="text-[11px] text-muted mt-1.5 pl-6">
                 {pats.slice(0, 4).map((p, i) => (

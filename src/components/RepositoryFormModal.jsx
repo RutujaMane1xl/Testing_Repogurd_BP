@@ -89,7 +89,7 @@ export default function RepositoryFormModal({ open, onClose, onSaved, projects =
 
         <div className="grid sm:grid-cols-2 gap-4 items-end">
           <Field label="Branch">
-            <input className="input" value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} />
+            <input className="input" value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} placeholder="main" />
           </Field>
           <Field label="Visibility">
             <Segmented
