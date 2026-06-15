@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { PageHeader, Card, Badge, Modal, Field, Spinner, EmptyState, ErrorText } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Spinner, EmptyState, ErrorText, validateRequired, inputCls } from "../components/ui.jsx";
 
 export default function Roles() {
   const [roles, setRoles] = useState(null);
   const [matrix, setMatrix] = useState({});
   const [editing, setEditing] = useState(null); // role object or {} for new
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
   const load = () => api.get("/roles").then(setRoles).catch(() => setRoles([]));
@@ -15,8 +16,8 @@ export default function Roles() {
     api.get("/roles/permissions").then((d) => setMatrix(d.matrix)).catch(() => {});
   }, []);
 
-  const startNew = () => { setEditing({ name: "", description: "", permissions: [] }); setError(""); };
-  const startEdit = (r) => { setEditing({ ...r, permissions: [...r.permissions] }); setError(""); };
+  const startNew = () => { setEditing({ name: "", description: "", permissions: [] }); setError(""); setErrors({}); };
+  const startEdit = (r) => { setEditing({ ...r, permissions: [...r.permissions] }); setError(""); setErrors({}); };
 
   const togglePerm = (perm) =>
     setEditing((e) => ({
@@ -25,6 +26,9 @@ export default function Roles() {
     }));
 
   const save = async () => {
+    const errs = validateRequired(editing, { name: "Role name" });
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
     setSaving(true); setError("");
     try {
       if (editing._id) await api.put(`/roles/${editing._id}`, editing);
@@ -38,10 +42,14 @@ export default function Roles() {
 
   return (
     <div>
-      <PageHeader title="Roles & Permissions" subtitle="Define custom roles using the permission matrix."
+      <PageHeader title="Roles & Permissions" subtitle="Define your organization's own roles. Roles are private to this organization."
         actions={<button className="btn-primary" onClick={startNew}>+ New Role</button>} />
 
-      {roles.length === 0 ? <EmptyState icon="⚿" title="No roles" /> : (
+      {roles.length === 0 ? (
+        <EmptyState icon="⚿" title="No roles yet"
+          hint="Create your organization's first role to start assigning access and inviting members."
+          action={<button className="btn-primary" onClick={startNew}>+ New Role</button>} />
+      ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {roles.map((r) => (
             <Card key={r._id}>
@@ -68,7 +76,7 @@ export default function Roles() {
         {editing && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Role name"><input className="input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Security Analyst" /></Field>
+              <Field label="Role name" required error={errors.name}><input className={inputCls(errors.name)} value={editing.name} onChange={(e) => { setEditing({ ...editing, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="e.g. Security Analyst" /></Field>
               <Field label="Description"><input className="input" value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} placeholder="What this role is for" /></Field>
             </div>
             <div>

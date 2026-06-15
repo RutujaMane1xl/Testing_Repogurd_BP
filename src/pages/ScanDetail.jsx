@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { api } from "../api.js";
+import { api, qs } from "../api.js";
+import { useAuth } from "../auth.jsx";
 import { Card, Badge, Spinner, EmptyState, useToast } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
@@ -14,30 +15,37 @@ const patTone = { danger: "red", warn: "yellow", info: "blue" };
 
 export default function ScanDetail() {
   const { id } = useParams();
+  const { user, isImpersonating } = useAuth();
+  const isSuper = !!user?.isSuperAdmin && !isImpersonating;
   const toast = useToast();
   const [scan, setScan] = useState(null);
   const [error, setError] = useState("");
   const [levelFilter, setLevelFilter] = useState(null); // null = all severities
+  const [statusFilter, setStatusFilter] = useState(null); // null|open|resolved|ignored|skipped
   const [supMap, setSupMap] = useState({}); // fingerprint -> status
 
+  // Super admins read across all orgs (the scan may belong to any tenant), then
+  // act within that scan's own organization for writes.
   useEffect(() => {
-    api.get(`/scans/${id}`).then(setScan).catch((e) => setError(e.message));
-  }, [id]);
+    api.get("/scans/" + id + qs({ organization: isSuper ? "all" : undefined })).then(setScan).catch((e) => setError(e.message));
+  }, [id, isSuper]);
 
   const repoId = scan?.repository?._id;
+  const scanOrg = scan?.organization?._id || scan?.organization; // owning org id
+  const ownerOrg = isSuper ? scanOrg : undefined; // scope writes/reads to the scan's org
   useEffect(() => {
     if (!repoId) return;
-    api.get(`/suppressions?repository=${repoId}`)
+    api.get("/suppressions" + qs({ repository: repoId, organization: ownerOrg }))
       .then((list) => setSupMap(Object.fromEntries(list.map((s) => [s.fingerprint, s.status]))))
       .catch(() => {});
-  }, [repoId]);
+  }, [repoId, ownerOrg]);
 
   // Set the status (suppress / un-suppress) for one or more findings.
   const setFindingStatus = async (findings, status, clear) => {
     if (!repoId) return;
     const items = findings.map((f) => ({ category: f.category, file: f.file, line: f.line, match: f.match }));
     try {
-      await api.post("/suppressions", { repository: repoId, status, items });
+      await api.post("/suppressions" + qs({ organization: ownerOrg }), { repository: repoId, status, items });
       setSupMap((prev) => {
         const m = { ...prev };
         items.forEach((it) => {
@@ -63,6 +71,17 @@ export default function ScanDetail() {
     return c;
   }, [rows]);
 
+  // Status counts. "skipped" = suppressed on future scans (resolved OR ignored).
+  const statusCounts = useMemo(() => {
+    const c = { open: 0, resolved: 0, ignored: 0, skipped: 0 };
+    rows.forEach((r) => {
+      if (r._sup === "resolved") { c.resolved++; c.skipped++; }
+      else if (r._sup === "ignored") { c.ignored++; c.skipped++; }
+      else c.open++;
+    });
+    return c;
+  }, [rows]);
+
   if (error) return <EmptyState icon="⚠" title="Scan not found" hint={error} />;
   if (!scan) return <div className="grid place-items-center py-20 text-muted"><Spinner className="w-6 h-6" /></div>;
 
@@ -85,23 +104,56 @@ export default function ScanDetail() {
       ) },
   ];
 
-  // Rows shown in the table, filtered by the active severity chip.
-  const visibleRows = levelFilter ? rows.filter((r) => r._level.key === levelFilter) : rows;
+  // Rows shown in the table, filtered by the active severity AND status chips.
+  // (Plain computation — must stay below the early returns, so no hook here.)
+  let visibleRows = levelFilter ? rows.filter((x) => x._level.key === levelFilter) : rows;
+  if (statusFilter === "open") visibleRows = visibleRows.filter((x) => !x._sup);
+  else if (statusFilter === "resolved") visibleRows = visibleRows.filter((x) => x._sup === "resolved");
+  else if (statusFilter === "ignored") visibleRows = visibleRows.filter((x) => x._sup === "ignored");
+  else if (statusFilter === "skipped") visibleRows = visibleRows.filter((x) => !!x._sup);
+
+  // ---- Shared chip styling for the severity + status filter rows ----
+  const facetLabel = "text-[10px] uppercase tracking-wider text-muted font-bold w-[58px] shrink-0";
+  const allCls = (active) =>
+    `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border transition select-none ${active ? "bg-brand text-white border-brand shadow-sm shadow-brand/20" : "border-line text-dim hover:text-ink hover:border-line2"}`;
+  const dotCls = (tint, active, disabled = false) =>
+    `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold transition select-none ring-1 ${tint} ${disabled ? "opacity-35 cursor-not-allowed ring-transparent" : active ? "ring-current shadow-sm" : "ring-transparent opacity-85 hover:opacity-100"}`;
+  const num = (n, active) => <span className={`tabular-nums ${active ? "opacity-90" : "opacity-55"}`}>{n}</span>;
 
   // Clickable severity filter chips shown in the table's facets row.
   const Chips = () => (
     <div className="flex items-center gap-1.5 flex-wrap">
-      <span className="text-[11px] uppercase tracking-wide text-muted font-semibold mr-1">Severity</span>
-      <button onClick={() => setLevelFilter(null)}
-        className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition ${levelFilter === null ? "bg-brand/15 border-brand text-ink" : "border-line text-dim hover:text-ink"}`}>
-        All ({rows.length})
-      </button>
+      <span className={facetLabel}>Severity</span>
+      <button onClick={() => setLevelFilter(null)} className={allCls(levelFilter === null)}>All {num(rows.length, levelFilter === null)}</button>
       {Object.values(LEVEL).reverse().map((l) => counts[l.key] > 0 && (
-        <button key={l.key} onClick={() => setLevelFilter(levelFilter === l.key ? null : l.key)}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold transition ring-1 ${l.cls} ${levelFilter === l.key ? "ring-current" : "ring-transparent opacity-90 hover:opacity-100"}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-current" /> {counts[l.key]} {l.label}
+        <button key={l.key} onClick={() => setLevelFilter(levelFilter === l.key ? null : l.key)} className={dotCls(l.cls, levelFilter === l.key)}>
+          <span className="w-1.5 h-1.5 rounded-full bg-current" /> {l.label} {num(counts[l.key], levelFilter === l.key)}
         </button>
       ))}
+    </div>
+  );
+
+  // Status filter chips — the full lifecycle is always shown; statuses with no
+  // findings are dimmed and disabled so the row stays balanced and discoverable.
+  const STATUS_CHIPS = [
+    { key: "open", label: "Open", tint: "bg-brand/15 text-brand" },
+    { key: "resolved", label: "Resolved", tint: "bg-ok/15 text-ok" },
+    { key: "ignored", label: "Ignored", tint: "bg-surface2 text-dim" },
+    { key: "skipped", label: "Skipped", tint: "bg-warn/15 text-warn" },
+  ];
+  const StatusChips = () => (
+    <div className="flex items-center gap-1.5 flex-wrap">
+      <span className={facetLabel}>Status</span>
+      <button onClick={() => setStatusFilter(null)} className={allCls(statusFilter === null)}>All {num(rows.length, statusFilter === null)}</button>
+      {STATUS_CHIPS.map((s) => {
+        const n = statusCounts[s.key];
+        const active = statusFilter === s.key;
+        return (
+          <button key={s.key} disabled={!n} onClick={() => setStatusFilter(active ? null : s.key)} className={dotCls(s.tint, active, !n)}>
+            <span className="w-1.5 h-1.5 rounded-full bg-current" /> {s.label} {num(n, active)}
+          </button>
+        );
+      })}
     </div>
   );
 
@@ -166,7 +218,13 @@ export default function ScanDetail() {
         emptyIcon="🔍"
         emptyTitle="No findings"
         emptyHint="This scan produced no matches."
-        facets={<Chips />}
+        facets={
+          <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface2/40 px-3 py-2.5">
+            <Chips />
+            <div className="h-px bg-line/70" />
+            <StatusChips />
+          </div>
+        }
         bulkActions={(ids, clear) => {
           const picked = visibleRows.filter((r) => ids.includes(r._id));
           return (

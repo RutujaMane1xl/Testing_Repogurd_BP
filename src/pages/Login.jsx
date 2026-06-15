@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
-import { Spinner, ErrorText } from "../components/ui.jsx";
+import { Spinner, ErrorText, RequiredMark, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 
 const FEATURES = [
@@ -16,14 +16,17 @@ export default function Login() {
   const [email, setEmail] = useState("admin@example.com");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [show, setShow] = useState(false);
-  const [hint, setHint] = useState(false);
 
   if (user) navigate("/", { replace: true });
 
   const submit = async (e) => {
     e.preventDefault();
+    const errs = validateRequired({ email, password }, { email: "Email", password: "Password" });
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
     setError(""); setLoading(true);
     try {
       await login(email, password);
@@ -104,41 +107,40 @@ export default function Login() {
             <h1 className="text-[26px] font-bold text-ink tracking-tight">Welcome back</h1>
             <p className="text-sm text-dim mt-1.5 mb-7">Sign in to your administration console.</p>
 
-            <label className="label">Email address</label>
-            <div className="relative mb-4">
+            <label className="label">Email address<RequiredMark /></label>
+            <div className="relative">
               <Icon name="users" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input className="input !pl-9" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required autoComplete="username" />
+              <input className={`${inputCls(errors.email)} !pl-9`} type="email" value={email}
+                onChange={(e) => { setEmail(e.target.value); if (errors.email) setErrors({ ...errors, email: undefined }); }}
+                placeholder="you@company.com" autoComplete="username" />
             </div>
+            {errors.email && <p className="text-danger text-[11px] mt-1.5">{errors.email}</p>}
 
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="label !mb-0">Password</label>
-              <button type="button" onClick={() => setHint((h) => !h)} className="text-xs font-medium text-brand hover:underline">Forgot password?</button>
+            <div className="flex items-center justify-between mb-1.5 mt-4">
+              <label className="label !mb-0">Password<RequiredMark /></label>
+              <Link to="/forgot-password" className="text-xs font-medium text-brand hover:underline">Forgot password?</Link>
             </div>
             <div className="relative">
               <Icon name="lock" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input className="input !pl-9 !pr-10" type={show ? "text" : "password"} value={password}
-                onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required autoComplete="current-password" />
+              <input className={`${inputCls(errors.password)} !pl-9 !pr-10`} type={show ? "text" : "password"} value={password}
+                onChange={(e) => { setPassword(e.target.value); if (errors.password) setErrors({ ...errors, password: undefined }); }}
+                placeholder="••••••••" autoComplete="current-password" />
               <button type="button" onClick={() => setShow((s) => !s)}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink" tabIndex={-1} title={show ? "Hide" : "Show"}>
                 <Icon name="eye" className="w-4 h-4" />
               </button>
             </div>
-            {hint && <p className="text-xs text-muted mt-2">Contact your administrator to reset your password.</p>}
+            {errors.password && <p className="text-danger text-[11px] mt-1.5">{errors.password}</p>}
 
             <ErrorText>{error}</ErrorText>
 
             <button className="btn-primary w-full mt-7 !py-2.5" disabled={loading}>
               {loading ? <Spinner /> : <>Sign in <Icon name="chevronRight" className="w-4 h-4" /></>}
             </button>
-
-            <div className="flex items-center gap-2 mt-6 text-[11px] text-muted">
-              <Icon name="lock" className="w-3.5 h-3.5" />
-              <span>Protected by JWT authentication & encrypted credential storage.</span>
-            </div>
           </form>
 
-          <p className="text-xs text-muted mt-5 text-center">
-            Default super admin is seeded from the server <code className="text-dim">.env</code>.
+          <p className="text-sm text-muted mt-5 text-center">
+            Don't have an organization? <Link to="/register" className="text-brand font-medium hover:underline">Create one</Link>
           </p>
         </div>
       </div>

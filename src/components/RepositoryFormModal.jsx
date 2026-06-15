@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { api } from "../api.js";
-import { Modal, Field, Select, Segmented, Spinner, ErrorText } from "./ui.jsx";
+import { Modal, Field, Select, Segmented, Spinner, ErrorText, validateRequired, inputCls } from "./ui.jsx";
 import { Icon } from "./icons.jsx";
 import CategoryPicker from "./CategoryPicker.jsx";
 
@@ -23,6 +23,7 @@ const blank = {
 export default function RepositoryFormModal({ open, onClose, onSaved, projects = [], lockedProject, editing }) {
   const [form, setForm] = useState(blank);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -32,12 +33,20 @@ export default function RepositoryFormModal({ open, onClose, onSaved, projects =
     } else {
       setForm({ ...blank, project: lockedProject || "" });
     }
-    setError("");
+    setError(""); setErrors({});
   }, [open, editing, lockedProject]);
 
   const isPrivate = form.visibility === "private";
 
   const save = async () => {
+    const errs = validateRequired(form, {
+      ...(lockedProject ? {} : { project: "Project" }),
+      name: "Repository name",
+      url: "Repository URL",
+      ...(isPrivate && !editing ? { accessToken: "Access token" } : {}),
+    });
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
     setSaving(true); setError("");
     try {
       const payload = { ...form };
@@ -68,23 +77,23 @@ export default function RepositoryFormModal({ open, onClose, onSaved, projects =
     >
       <div className="space-y-5">
         {!lockedProject && (
-          <Field label="Project">
-            <Select value={form.project} onChange={(v) => setForm({ ...form, project: v })}
+          <Field label="Project" required error={errors.project}>
+            <Select value={form.project} invalid={!!errors.project} onChange={(v) => { setForm({ ...form, project: v }); if (errors.project) setErrors({ ...errors, project: undefined }); }}
               options={[{ value: "", label: "Select a project…" }, ...projects.map((p) => ({ value: p._id, label: p.name }))]} />
           </Field>
         )}
 
         <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="Repository name">
-            <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="My Service" />
+          <Field label="Repository name" required error={errors.name}>
+            <input className={inputCls(errors.name)} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="My Service" />
           </Field>
           <Field label="Provider">
             <Select value={form.provider} onChange={(v) => setForm({ ...form, provider: v })} options={PROVIDERS} />
           </Field>
         </div>
 
-        <Field label="Repository URL or owner/repo">
-          <input className="input font-mono" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="octocat/Hello-World" />
+        <Field label="Repository URL or owner/repo" required error={errors.url}>
+          <input className={`${inputCls(errors.url)} font-mono`} value={form.url} onChange={(e) => { setForm({ ...form, url: e.target.value }); if (errors.url) setErrors({ ...errors, url: undefined }); }} placeholder="octocat/Hello-World" />
         </Field>
 
         <div className="grid sm:grid-cols-2 gap-4 items-end">
@@ -104,10 +113,10 @@ export default function RepositoryFormModal({ open, onClose, onSaved, projects =
         </div>
 
         {isPrivate ? (
-          <Field label="Access token (required for private repos)">
-            <input className="input font-mono" type="password"
+          <Field label="Access token (required for private repos)" required={!editing} error={errors.accessToken}>
+            <input className={`${inputCls(errors.accessToken)} font-mono`} type="password"
               placeholder={editing ? "•••••• (leave blank to keep current)" : "ghp_… / glpat-… / token"}
-              value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} />
+              value={form.accessToken} onChange={(e) => { setForm({ ...form, accessToken: e.target.value }); if (errors.accessToken) setErrors({ ...errors, accessToken: undefined }); }} />
             <p className="text-[11px] text-muted mt-1">Stored encrypted-at-rest scope and never returned to the browser.</p>
           </Field>
         ) : (

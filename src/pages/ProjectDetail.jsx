@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { api } from "../api.js";
+import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { Card, Badge, Spinner, EmptyState } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
@@ -12,20 +12,23 @@ const envTone = { production: "red", staging: "yellow", development: "blue" };
 
 export default function ProjectDetail() {
   const { id } = useParams();
-  const { can } = useAuth();
+  const { can, user, isImpersonating } = useAuth();
+  const isSuper = !!user?.isSuperAdmin && !isImpersonating;
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [scanRepo, setScanRepo] = useState(null);
 
-  const load = () => api.get(`/projects/${id}`).then(setData).catch(() => setData({ project: null, repositories: [] }));
+  // Super admins read any org's project, then act within that project's own org.
+  const load = () => api.get("/projects/" + id + qs({ organization: isSuper ? "all" : undefined })).then(setData).catch(() => setData({ project: null, repositories: [] }));
   useEffect(() => { load(); }, [id]);
+  const ownerOrg = isSuper ? data?.project?.organization?._id || data?.project?.organization : undefined;
 
   const act = async (rid, fn) => { setBusy(rid); try { await fn(); await load(); } catch (e) { alert(e.message); } finally { setBusy(""); } };
-  const verify = (r) => act(r._id, () => api.post(`/repositories/${r._id}/verify`));
-  const disconnect = (r) => act(r._id, () => api.post(`/repositories/${r._id}/disconnect`));
-  const remove = (r) => { if (confirm(`Delete repository "${r.name}"?`)) act(r._id, () => api.del(`/repositories/${r._id}`)); };
+  const verify = (r) => act(r._id, () => api.post("/repositories/" + r._id + "/verify" + qs({ organization: ownerOrg })));
+  const disconnect = (r) => act(r._id, () => api.post("/repositories/" + r._id + "/disconnect" + qs({ organization: ownerOrg })));
+  const remove = (r) => { if (confirm(`Delete repository "${r.name}"?`)) act(r._id, () => api.del("/repositories/" + r._id + qs({ organization: ownerOrg }))); };
   const edit = (r) => { setEditing(r); setFormOpen(true); };
   const add = () => { setEditing(null); setFormOpen(true); };
 

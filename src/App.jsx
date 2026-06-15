@@ -18,11 +18,23 @@ import Settings from "./pages/Settings.jsx";
 import Profile from "./pages/Profile.jsx";
 import CustomPatterns from "./pages/CustomPatterns.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
+import Register from "./pages/Register.jsx";
+import AcceptInvite from "./pages/AcceptInvite.jsx";
+import ForgotPassword from "./pages/ForgotPassword.jsx";
+import ResetPassword from "./pages/ResetPassword.jsx";
+import Members from "./pages/Members.jsx";
+import OrganizationSettings from "./pages/OrganizationSettings.jsx";
+import Platform from "./pages/Platform.jsx";
+import EmailLogs from "./pages/EmailLogs.jsx";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/accept-invite" element={<AcceptInvite />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route
         element={
           <RequireAuth>
@@ -45,6 +57,10 @@ export default function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/custom-patterns" element={<CustomPatterns />} />
         <Route path="/audit" element={<AuditLog />} />
+        <Route path="/members" element={<Members />} />
+        <Route path="/organization" element={<OrganizationSettings />} />
+        <Route path="/platform" element={<Platform />} />
+        <Route path="/email-logs" element={<EmailLogs />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

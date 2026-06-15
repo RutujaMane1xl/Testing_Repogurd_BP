@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./icons.jsx";
 
 /* ---------------- Page header ---------------- */
@@ -54,19 +55,33 @@ export function Badge({ children, tone = "slate", dot = false }) {
 }
 
 /* ---------------- Field / Select ---------------- */
-export function Field({ label, children, hint }) {
+export function RequiredMark() {
+  return <span className="text-danger ml-0.5" aria-hidden="true" title="Required">*</span>;
+}
+
+export function Field({ label, children, hint, required, error }) {
   return (
     <div>
-      {label && <label className="label">{label}</label>}
+      {label && (
+        <label className="label">
+          {label}{required && <RequiredMark />}
+        </label>
+      )}
       {children}
-      {hint && <p className="text-[11px] text-muted mt-1.5">{hint}</p>}
+      {error
+        ? <p className="text-danger text-[11px] mt-1.5">{error}</p>
+        : hint && <p className="text-[11px] text-muted mt-1.5">{hint}</p>}
     </div>
   );
 }
 
-export function Select({ value, onChange, options, className = "" }) {
+export function Select({ value, onChange, options, className = "", invalid = false }) {
   return (
-    <select className={`input ${className}`} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select
+      className={`input ${invalid ? "border-danger focus:border-danger focus:ring-danger/20" : ""} ${className}`}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
       {options.map((o) => (
         <option key={o.value} value={o.value}>{o.label}</option>
       ))}
@@ -117,21 +132,33 @@ export function Modal({ open, onClose, title, children, footer, wide, closeOnBac
     if (open) window.addEventListener("keydown", onEsc);
     return () => window.removeEventListener("keydown", onEsc);
   }, [open, onClose, closeOnEsc]);
+  // Lock background scroll while the modal is open.
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [open]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center p-4 bg-black/55 backdrop-blur-sm" onClick={closeOnBackdrop ? onClose : undefined}>
+  // Render through a portal to <body> so the overlay sits above the whole app
+  // (the page content lives inside an `isolate` stacking context, which would
+  // otherwise clip the backdrop and leave the sidebar/header undimmed).
+  return createPortal(
+    <div className="fixed inset-0 z-[100] grid place-items-center p-4 bg-black/55 backdrop-blur-sm"
+      onClick={closeOnBackdrop ? onClose : undefined}>
       <div className={`bg-surface border border-line2 rounded-2xl w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[90vh] overflow-auto animate-pop`}
         style={{ boxShadow: "var(--shadow)" }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-line sticky top-0 bg-surface z-10">
           <h3 className="font-semibold text-ink">{title}</h3>
           <button onClick={onClose} className="w-7 h-7 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-surface2">
             <Icon name="x" className="w-4 h-4" />
           </button>
         </div>
         <div className="p-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 px-5 py-4 border-t border-line">{footer}</div>}
+        {footer && <div className="flex justify-end gap-2 px-5 py-4 border-t border-line sticky bottom-0 bg-surface">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -167,6 +194,25 @@ export function Table({ columns, rows, renderRow, empty }) {
 export function ErrorText({ children }) {
   if (!children) return null;
   return <p className="text-danger text-sm mt-2">{children}</p>;
+}
+
+/* ---------------- Required-field validation helpers ---------------- */
+// Returns an { field: "Label is required" } map for any empty required field.
+// `fields` maps a value key to its human label, e.g. { name: "Project name" }.
+export function validateRequired(values, fields) {
+  const errors = {};
+  for (const [key, label] of Object.entries(fields)) {
+    const v = values?.[key];
+    const empty = v == null || (typeof v === "string" && v.trim() === "") ||
+      (Array.isArray(v) && v.length === 0);
+    if (empty) errors[key] = `${label} is required`;
+  }
+  return errors;
+}
+
+// className for an input/textarea that should turn red when invalid.
+export function inputCls(invalid) {
+  return `input${invalid ? " border-danger focus:border-danger focus:ring-danger/20" : ""}`;
 }
 
 /* ---------------- Dropdown menu ---------------- */

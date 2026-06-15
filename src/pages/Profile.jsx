@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { useTheme } from "../theme.jsx";
-import { PageHeader, Card, Badge, Field, Select, Spinner, ErrorText, useToast } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Field, Select, Spinner, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import PhoneInput from "../components/PhoneInput.jsx";
 
@@ -27,7 +27,7 @@ function SectionTitle({ icon, children }) {
 }
 
 export default function Profile() {
-  const { user, updateUser, logout } = useAuth();
+  const { user, organizations, activeOrg, updateUser, logout } = useAuth();
   const { prefs, set, toggleTheme, accents } = useTheme();
   const toast = useToast();
   const navigate = useNavigate();
@@ -35,7 +35,9 @@ export default function Profile() {
   const [form, setForm] = useState({ name: "", phone: "", jobTitle: "", timezone: "UTC" });
   const [phoneValid, setPhoneValid] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profileErrors, setProfileErrors] = useState({});
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirm: "" });
+  const [pwErrors, setPwErrors] = useState({});
   const [pwErr, setPwErr] = useState(""); const [savingPw, setSavingPw] = useState(false);
   const [activity, setActivity] = useState(null);
 
@@ -46,7 +48,16 @@ export default function Profile() {
 
   if (!user) return <div className="grid place-items-center py-20 text-muted"><Spinner className="w-6 h-6" /></div>;
 
+  // Role badge reflects the user's standing in their ACTIVE organization, not a
+  // legacy global label: Super Admin → platform; org owner → Owner; otherwise the
+  // org role name (or "Member" when no role is assigned).
+  const activeOrgObj = (organizations || []).find((o) => String(o._id) === String(activeOrg));
+  const roleLabel = user.isSuperAdmin ? "Super Admin" : activeOrgObj?.isOwner ? "Owner" : activeOrgObj?.role || "Member";
+
   const saveProfile = async () => {
+    const errs = validateRequired(form, { name: "Full name" });
+    setProfileErrors(errs);
+    if (Object.keys(errs).length) return;
     if (!phoneValid) { toast.error("Invalid mobile number", "Please correct it before saving."); return; }
     setSavingProfile(true);
     try { const { user: u } = await api.put("/auth/profile", form); updateUser(u); toast.success("Profile updated"); }
@@ -55,12 +66,20 @@ export default function Profile() {
 
   const changePw = async () => {
     setPwErr("");
+    const errs = validateRequired(pw, {
+      currentPassword: "Current password",
+      newPassword: "New password",
+      confirm: "Confirm new password",
+    });
+    setPwErrors(errs);
+    if (Object.keys(errs).length) return;
     if (pw.newPassword.length < 8) return setPwErr("New password must be at least 8 characters.");
     if (pw.newPassword !== pw.confirm) return setPwErr("New password and confirmation do not match.");
     setSavingPw(true);
     try {
       await api.post("/auth/change-password", { currentPassword: pw.currentPassword, newPassword: pw.newPassword });
       setPw({ currentPassword: "", newPassword: "", confirm: "" });
+      setPwErrors({});
       toast.success("Password changed");
       api.get("/auth/activity").then(setActivity);
     } catch (e) { setPwErr(e.message); } finally { setSavingPw(false); }
@@ -83,7 +102,7 @@ export default function Profile() {
             <h2 className="text-xl font-bold text-ink">{user.name}</h2>
             <p className="text-dim text-sm">{user.email}</p>
             <div className="flex items-center gap-2 mt-2">
-              <Badge tone={user.isSuperAdmin ? "purple" : "blue"}>{user.isSuperAdmin ? "Super Admin" : "Sub Admin"}</Badge>
+              <Badge tone={user.isSuperAdmin ? "purple" : "blue"}>{roleLabel}</Badge>
               <Badge tone={user.status === "active" ? "green" : "slate"}>{user.status}</Badge>
             </div>
           </div>
@@ -98,7 +117,7 @@ export default function Profile() {
         <Card>
           <SectionTitle icon="users">Contact information</SectionTitle>
           <div className="space-y-4">
-            <Field label="Full name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Your full name" /></Field>
+            <Field label="Full name" required error={profileErrors.name}><input className={inputCls(profileErrors.name)} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (profileErrors.name) setProfileErrors({ ...profileErrors, name: undefined }); }} placeholder="Your full name" /></Field>
             <Field label="Email" hint="Email is managed by an administrator.">
               <input className="input opacity-60 cursor-not-allowed" value={user.email} disabled />
             </Field>
@@ -153,9 +172,9 @@ export default function Profile() {
         <Card>
           <SectionTitle icon="lock">Change password</SectionTitle>
           <div className="space-y-4">
-            <Field label="Current password"><input className="input" type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} placeholder="Your current password" /></Field>
-            <Field label="New password" hint="At least 8 characters."><input className="input" type="password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} placeholder="At least 8 characters" /></Field>
-            <Field label="Confirm new password"><input className="input" type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} placeholder="Re-enter new password" /></Field>
+            <Field label="Current password" required error={pwErrors.currentPassword}><input className={inputCls(pwErrors.currentPassword)} type="password" value={pw.currentPassword} onChange={(e) => { setPw({ ...pw, currentPassword: e.target.value }); if (pwErrors.currentPassword) setPwErrors({ ...pwErrors, currentPassword: undefined }); }} placeholder="Your current password" /></Field>
+            <Field label="New password" required error={pwErrors.newPassword} hint="At least 8 characters."><input className={inputCls(pwErrors.newPassword)} type="password" value={pw.newPassword} onChange={(e) => { setPw({ ...pw, newPassword: e.target.value }); if (pwErrors.newPassword) setPwErrors({ ...pwErrors, newPassword: undefined }); }} placeholder="At least 8 characters" /></Field>
+            <Field label="Confirm new password" required error={pwErrors.confirm}><input className={inputCls(pwErrors.confirm)} type="password" value={pw.confirm} onChange={(e) => { setPw({ ...pw, confirm: e.target.value }); if (pwErrors.confirm) setPwErrors({ ...pwErrors, confirm: undefined }); }} placeholder="Re-enter new password" /></Field>
             <ErrorText>{pwErr}</ErrorText>
             <button className="btn-primary" onClick={changePw} disabled={savingPw || !pw.currentPassword || !pw.newPassword}>{savingPw ? <Spinner /> : "Update password"}</button>
           </div>

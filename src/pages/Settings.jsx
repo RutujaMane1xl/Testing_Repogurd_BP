@@ -4,6 +4,7 @@ import { useAuth } from "../auth.jsx";
 import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, ErrorText, useToast } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import EmailChips, { isEmail } from "../components/EmailChips.jsx";
+import FlushPanel from "../components/FlushPanel.jsx";
 
 const ENCRYPTION = [
   { value: "tls", label: "TLS (STARTTLS)" },
@@ -239,89 +240,20 @@ function RecipientsTab() {
   );
 }
 
-function DataFlushTab() {
-  const toast = useToast();
-  const [stats, setStats] = useState(null);
-  const [selected, setSelected] = useState(new Set());
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [confirmText, setConfirmText] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = () => api.get("/admin/data-stats").then(setStats).catch(() => setStats({ flushable: {}, protected: {} }));
-  useEffect(() => { load(); }, []);
-
-  const toggle = (k) => setSelected((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
-
-  const flush = async () => {
-    setBusy(true);
-    try {
-      const res = await api.post("/admin/flush", { targets: [...selected], confirm: confirmText });
-      const total = Object.values(res.deleted).reduce((a, b) => a + b, 0);
-      toast.success("Data flushed", `${total} record(s) removed.`);
-      setSelected(new Set()); setConfirmOpen(false); setConfirmText(""); load();
-    } catch (e) { toast.error("Flush failed", e.message); } finally { setBusy(false); }
-  };
-
-  if (!stats) return <Spinner />;
-  const items = Object.entries(stats.flushable || {});
-
-  return (
-    <div className="max-w-2xl space-y-4">
-      <div className="flex items-start gap-2.5 text-sm rounded-lg px-3 py-2.5 bg-warn/10 border border-warn/25 text-warn">
-        <Icon name="alert" className="w-4 h-4 mt-0.5 shrink-0" />
-        <span>Flushing permanently deletes the selected data. <b>Projects and repositories are protected</b> and never removed.</span>
-      </div>
-
-      <Card pad={false} className="overflow-hidden">
-        <div className="px-5 py-3 border-b border-line text-xs font-bold uppercase tracking-wide text-muted">Flushable data</div>
-        {items.map(([key, { label, count }]) => (
-          <label key={key} className="flex items-center gap-3 px-5 py-3 border-b border-line/60 last:border-0 hover:bg-surface2/40 cursor-pointer">
-            <input type="checkbox" className="accent-[rgb(var(--c-accent))] w-4 h-4" checked={selected.has(key)} onChange={() => toggle(key)} disabled={count === 0} />
-            <span className="flex-1 text-ink">{label}</span>
-            <Badge tone={count ? "blue" : "slate"}>{count}</Badge>
-          </label>
-        ))}
-      </Card>
-
-      <Card pad={false} className="overflow-hidden opacity-80">
-        <div className="px-5 py-3 border-b border-line text-xs font-bold uppercase tracking-wide text-muted">Protected (never flushed)</div>
-        {Object.entries(stats.protected || {}).map(([key, count]) => (
-          <div key={key} className="flex items-center gap-3 px-5 py-3 border-b border-line/60 last:border-0">
-            <Icon name="lock" className="w-4 h-4 text-muted" />
-            <span className="flex-1 text-dim capitalize">{key}</span>
-            <Badge tone="green">{count}</Badge>
-          </div>
-        ))}
-      </Card>
-
-      <button className="btn-danger" disabled={selected.size === 0} onClick={() => { setConfirmText(""); setConfirmOpen(true); }}>
-        <Icon name="trash" className="w-4 h-4" /> Flush selected ({selected.size})
-      </button>
-
-      <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Confirm data flush"
-        footer={<>
-          <button className="btn-ghost" onClick={() => setConfirmOpen(false)}>Cancel</button>
-          <button className="btn-danger" onClick={flush} disabled={busy || confirmText !== "FLUSH"}>{busy ? <Spinner /> : "Flush data"}</button>
-        </>}>
-        <div className="space-y-3">
-          <p className="text-sm text-dim">You're about to permanently delete:</p>
-          <ul className="text-sm text-ink list-disc pl-5 space-y-0.5">
-            {[...selected].map((k) => <li key={k}>{stats.flushable[k]?.label} <span className="text-muted">({stats.flushable[k]?.count})</span></li>)}
-          </ul>
-          <Field label='Type "FLUSH" to confirm'>
-            <input className="input font-mono" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="FLUSH" autoFocus />
-          </Field>
-        </div>
-      </Modal>
-    </div>
-  );
-}
-
 export default function Settings() {
-  const { can } = useAuth();
+  const { user } = useAuth();
+  // The whole Settings area is platform configuration — super admins only.
+  const tabs = [["smtp", "SMTP"], ["templates", "Email Templates"], ["recipients", "Recipients"], ["data", "Data Management"]];
   const [tab, setTab] = useState("smtp");
-  const tabs = [["smtp", "SMTP"], ["templates", "Email Templates"], ["recipients", "Recipients"]];
-  if (can("manage:system")) tabs.push(["data", "Data Flush"]);
+
+  if (!user?.isSuperAdmin) {
+    return (
+      <div>
+        <PageHeader title="Settings" subtitle="Platform configuration." />
+        <Card><p className="text-dim text-sm">These settings are managed by a platform super admin.</p></Card>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -337,7 +269,7 @@ export default function Settings() {
       {tab === "smtp" && <SmtpTab />}
       {tab === "templates" && <TemplatesTab />}
       {tab === "recipients" && <RecipientsTab />}
-      {tab === "data" && <DataFlushTab />}
+      {tab === "data" && <FlushPanel />}
     </div>
   );
 }

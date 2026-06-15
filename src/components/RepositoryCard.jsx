@@ -1,13 +1,14 @@
 import { Badge } from "./ui.jsx";
 import { Icon } from "./icons.jsx";
+import { OrgTag } from "./orgColumn.jsx";
 
 const statusTone = { connected: "green", disconnected: "slate", error: "red" };
 
 /**
- * props: repo, can(perm), busy, showProject,
+ * props: repo, can(perm), busy, showProject, showOrg,
  *        onScan, onVerify, onDisconnect, onEdit, onDelete
  */
-export default function RepositoryCard({ repo, can, busy, showProject, onScan, onVerify, onDisconnect, onEdit, onDelete }) {
+export default function RepositoryCard({ repo, can, busy, showProject, showOrg, onScan, onVerify, onDisconnect, onEdit, onDelete }) {
   return (
     <div className="card card-hover p-5 flex flex-col">
       <div className="flex items-start justify-between gap-2">
@@ -22,6 +23,8 @@ export default function RepositoryCard({ repo, can, busy, showProject, onScan, o
         </div>
         <Badge tone={statusTone[repo.status]}>{repo.status}</Badge>
       </div>
+
+      {showOrg && <div className="mt-3"><OrgTag organization={repo.organization} /></div>}
 
       <div className="mt-4 space-y-2 text-xs text-dim flex-1">
         <p className="font-mono break-all text-dim">{repo.url}</p>

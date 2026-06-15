@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../api.js";
+import { api, qs } from "../api.js";
 import { PageHeader, Card, Badge, Spinner, Stat, useToast } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
+import FilterSelect from "../components/FilterSelect.jsx";
+import { useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 
 const C = (v) => `rgb(var(--c-${v}))`;
 const SEV_COLOR = { critical: C("danger"), high: "#f97316", medium: C("warn"), low: C("brand"), info: C("muted") };
@@ -86,15 +88,17 @@ const healthTone = (s) => (s < 50 ? "danger" : s < 80 ? "warn" : "ok");
 
 export default function Reports() {
   const toast = useToast();
+  const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [data, setData] = useState(null);
   const [bugs, setBugs] = useState([]);
 
   useEffect(() => {
+    const q = qs({ organization: orgParam });
     Promise.all([
-      api.get("/reports/overview").catch(() => ({})),
-      api.get("/bugs").catch(() => []),
+      api.get("/reports/overview" + q).catch(() => ({})),
+      api.get("/bugs" + q).catch(() => []),
     ]).then(([overview, bugList]) => { setData(overview); setBugs(bugList || []); });
-  }, []);
+  }, [orgParam]);
 
   const sevSeg = useMemo(() => {
     const s = data?.bugsBySeverity || {};
@@ -133,7 +137,10 @@ export default function Reports() {
   return (
     <div>
       <PageHeader title="Reports" subtitle="Security posture, scan activity and repository health."
-        actions={<button className="btn-ghost" onClick={exportReport}><Icon name="download" className="w-4 h-4" /> Export report</button>} />
+        actions={<>
+          {isSuper && <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />}
+          <button className="btn-ghost" onClick={exportReport}><Icon name="download" className="w-4 h-4" /> Export report</button>
+        </>} />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-6">
@@ -198,11 +205,11 @@ export default function Reports() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[640px]">
             <thead><tr className="border-b border-line bg-surface2/50 text-muted">
-              <th className="th">Repository</th><th className="th">Status</th><th className="th">Last scan</th>
+              <th className="th">Repository</th>{showOrg && <th className="th">Organization</th>}<th className="th">Status</th><th className="th">Last scan</th>
               <th className="th">Findings</th><th className="th w-56">Health</th>
             </tr></thead>
             <tbody>
-              {repos.length === 0 && <tr><td colSpan="5" className="px-5 py-8 text-center text-muted">No repositories yet.</td></tr>}
+              {repos.length === 0 && <tr><td colSpan={showOrg ? 6 : 5} className="px-5 py-8 text-center text-muted">No repositories yet.</td></tr>}
               {repos.map((r) => {
                 const score = healthScore(r), tone = healthTone(score);
                 return (
@@ -213,6 +220,7 @@ export default function Reports() {
                         <span className="font-medium text-ink">{r.name}</span>
                       </div>
                     </td>
+                    {showOrg && <td className="cell text-dim">{r.organization?.name || "—"}</td>}
                     <td className="cell"><Badge tone={r.status === "connected" ? "green" : r.status === "error" ? "red" : "slate"} dot>{r.status}</Badge></td>
                     <td className="cell text-dim">{r.lastScanAt ? new Date(r.lastScanAt).toLocaleString() : "never"}</td>
                     <td className="cell font-semibold text-ink">{r.lastFindingsCount}</td>

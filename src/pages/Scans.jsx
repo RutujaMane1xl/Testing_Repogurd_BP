@@ -7,6 +7,7 @@ import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import ScanModal from "../components/ScanModal.jsx";
+import { orgColumn, useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 import { relativeTime } from "../utils/relativeTime.js";
 
 const statusTone = { completed: "green", running: "blue", queued: "yellow", failed: "red" };
@@ -23,6 +24,7 @@ const monoChar = (name = "") => { const p = name.split(/[-_ ]/).filter(Boolean);
 
 export default function Scans() {
   const { can } = useAuth();
+  const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const toast = useToast();
   const navigate = useNavigate();
   const [repos, setRepos] = useState([]);
@@ -37,17 +39,18 @@ export default function Scans() {
 
   // KPI tiles reflect the current filters (server aggregation).
   useEffect(() => {
-    api.get("/scans/stats" + qs({ repository: filters.repository, status: filters.status }))
+    api.get("/scans/stats" + qs({ repository: filters.repository, status: filters.status, organization: orgParam }))
       .then(setStats).catch(() => {});
-  }, [filters, reloadKey]);
+  }, [filters, orgParam, reloadKey]);
 
   const fetcher = useCallback(
     ({ page, pageSize, sort, dir, q }) =>
       api.get("/scans" + qs({
         page, pageSize, sort, dir, q,
         repository: filters.repository, status: filters.status,
+        organization: orgParam,
       })),
-    [filters]
+    [filters, orgParam]
   );
   const reload = () => setReloadKey((k) => k + 1);
 
@@ -71,6 +74,7 @@ export default function Scans() {
   };
 
   const columns = [
+    ...(showOrg ? [orgColumn] : []),
     { key: "repository", header: "Repository", sortable: true,
       exportValue: (s) => s.repository?.name || "—",
       render: (s) => {
@@ -129,6 +133,9 @@ export default function Scans() {
 
   const toolbar = (
     <>
+      {isSuper && (
+        <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />
+      )}
       <FilterSelect icon="repo" value={filters.repository} onChange={(v) => setFilters({ ...filters, repository: v })}
         options={[{ value: "", label: "All repositories" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
       <FilterSelect value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })}
@@ -164,7 +171,7 @@ export default function Scans() {
       </div>
 
       <DataTable
-        columns={columns} fetcher={fetcher} filterDeps={[filters, reloadKey]} exportName="scans"
+        columns={columns} fetcher={fetcher} filterDeps={[filters, orgParam, reloadKey]} exportName="scans"
         searchPlaceholder="Search type, status, trigger…" toolbar={toolbar} facets={facets}
         initialSort={{ key: "createdAt", dir: "desc" }} pageSize={25}
         selectable={canDelete} onRowClick={(s) => navigate(`/scans/${s._id}`)} emptyIcon="⟳" emptyTitle="No matching scans"

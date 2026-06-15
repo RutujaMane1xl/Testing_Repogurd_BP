@@ -1,21 +1,44 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { api, tokenStore } from "./api.js";
+import { api, tokenStore, orgStore, impersonateStore } from "./api.js";
 
 const AuthCtx = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [organizations, setOrganizations] = useState([]);
+  const [activeOrg, setActiveOrg] = useState(orgStore.get() || null);
+  const [impersonating, setImpersonating] = useState(impersonateStore.get() || null);
   const [loading, setLoading] = useState(true);
+
+  // Apply an auth/me/login/register response: user + permissions (for the active
+  // org), the org list, and the active org (also persisted for the x-org-id header).
+  // A super admin may be impersonating an org (read-only); that wins over the home org.
+  const applyAuth = (data) => {
+    setUser(data.user || null);
+    setOrganizations(data.organizations || []);
+    const imp = impersonateStore.get();
+    if (data.user?.isSuperAdmin && imp) {
+      setImpersonating(imp);
+      setActiveOrg(imp);
+      orgStore.set(imp);
+    } else {
+      setImpersonating(null);
+      impersonateStore.clear();
+      const active = data.activeOrg ? String(data.activeOrg) : "";
+      setActiveOrg(active || null);
+      orgStore.set(active);
+    }
+  };
 
   useEffect(() => {
     (async () => {
       if (!tokenStore.get()) return setLoading(false);
       try {
-        const { user } = await api.get("/auth/me");
-        setUser(user);
+        applyAuth(await api.get("/auth/me"));
       } catch {
         tokenStore.clear();
+        orgStore.clear();
       } finally {
         setLoading(false);
       }
@@ -23,26 +46,73 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (email, password) => {
-    const { token, user } = await api.post("/auth/login", { email, password });
-    tokenStore.set(token);
-    setUser(user);
+    const data = await api.post("/auth/login", { email, password });
+    tokenStore.set(data.token);
+    applyAuth(data);
+  };
+
+  const register = async (payload) => {
+    const data = await api.post("/auth/register", payload);
+    tokenStore.set(data.token);
+    applyAuth(data);
+  };
+
+  // Accept an invitation (set password for new users) and sign in.
+  const acceptInvite = async (payload) => {
+    const data = await api.post("/auth/accept-invite", payload);
+    tokenStore.set(data.token);
+    applyAuth(data);
   };
 
   const logout = async () => {
     try { await api.post("/auth/logout"); } catch { /* best effort */ }
     tokenStore.clear();
+    orgStore.clear();
+    impersonateStore.clear();
     setUser(null);
+    setOrganizations([]);
+    setActiveOrg(null);
+    setImpersonating(null);
   };
 
-  // Merge fresh fields into the current user (after a profile update).
+  // Switch tenant: persist the new org and hard-reload so every page re-fetches
+  // its data scoped to the new organization (and /auth/me re-issues permissions).
+  const switchOrg = (orgId) => {
+    const target = orgId ? String(orgId) : "";
+    if (target === String(activeOrg || "")) return;
+    if (target) orgStore.set(target);
+    else orgStore.clear();
+    window.location.assign("/");
+  };
+
+  // Impersonation (super admin only): "enter" an org as read-only, scoped to it.
+  const startImpersonation = (orgId) => {
+    if (!orgId) return;
+    impersonateStore.set(String(orgId));
+    orgStore.set(String(orgId));
+    window.location.assign("/");
+  };
+  const stopImpersonation = () => {
+    impersonateStore.clear();
+    orgStore.clear(); // /auth/me resets the home org on reload
+    window.location.assign("/");
+  };
+
   const updateUser = (patch) => setUser((u) => ({ ...u, ...patch }));
 
-  // Super admins ("*") pass every check.
-  const can = (perm) =>
-    !!user && (user.permissions?.includes("*") || user.permissions?.includes(perm));
+  const isImpersonating = !!user?.isSuperAdmin && !!impersonating;
+  const impersonatedOrg = isImpersonating ? organizations.find((o) => String(o._id) === String(impersonating)) || null : null;
+
+  // Permission gate. Super admins / org owners carry "*". BUT in impersonation
+  // mode everything is read-only, so only "view:*" permissions are granted.
+  const can = (perm) => {
+    if (!user) return false;
+    if (isImpersonating) return typeof perm === "string" && perm.startsWith("view:");
+    return user.permissions?.includes("*") || user.permissions?.includes(perm);
+  };
 
   return (
-    <AuthCtx.Provider value={{ user, loading, login, logout, updateUser, can }}>
+    <AuthCtx.Provider value={{ user, organizations, activeOrg, loading, login, register, acceptInvite, logout, switchOrg, startImpersonation, stopImpersonation, isImpersonating, impersonatedOrg, updateUser, can }}>
       {children}
     </AuthCtx.Provider>
   );
@@ -54,9 +124,7 @@ export function RequireAuth({ children }) {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) {
-    return (
-      <div className="h-full grid place-items-center text-muted">Loading…</div>
-    );
+    return <div className="h-full grid place-items-center text-muted">Loading…</div>;
   }
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
   return children;

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import CategoryPicker from "../components/CategoryPicker.jsx";
+import { orgColumn, useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 
 const STATUS = ["active", "paused"];
 const FREQ = ["hourly", "daily", "weekly", "monthly", "custom"];
@@ -35,12 +36,14 @@ const empty = {
 
 export default function Schedules() {
   const { can } = useAuth();
+  const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [repos, setRepos] = useState([]);
   const [filters, setFilters] = useState({ status: "", frequency: "", repository: "" });
   const [reloadKey, setReloadKey] = useState(0);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => { api.get("/repositories").then(setRepos).catch(() => {}); }, []);
@@ -50,12 +53,16 @@ export default function Schedules() {
       api.get("/schedules" + qs({
         page, pageSize, sort, dir, q,
         status: filters.status, frequency: filters.frequency, repository: filters.repository,
+        organization: orgParam,
       })),
-    [filters]
+    [filters, orgParam]
   );
   const reload = () => setReloadKey((k) => k + 1);
 
   const create = async () => {
+    const errs = validateRequired(form, { name: "Schedule name", repository: "Repository" });
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
     setSaving(true); setError("");
     try { await api.post("/schedules", form); setOpen(false); setForm(empty); reload(); }
     catch (e) { setError(e.message); } finally { setSaving(false); }
@@ -66,6 +73,7 @@ export default function Schedules() {
   const toggleDay = (d) => setForm((f) => ({ ...f, weekdays: f.weekdays.includes(d) ? f.weekdays.filter((x) => x !== d) : [...f.weekdays, d] }));
 
   const columns = [
+    ...(showOrg ? [orgColumn] : []),
     { key: "name", header: "Name", sortable: true, className: "text-ink font-medium" },
     { key: "repository", header: "Repository", exportValue: (s) => s.repository?.name || "—",
       render: (s) => <span className="text-dim">{s.repository?.name || "—"}</span> },
@@ -83,6 +91,9 @@ export default function Schedules() {
 
   const toolbar = (
     <>
+      {isSuper && (
+        <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />
+      )}
       <FilterSelect icon="repo" value={filters.repository} onChange={(v) => setFilters({ ...filters, repository: v })}
         options={[{ value: "", label: "All repositories" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
       <FilterSelect value={filters.frequency} onChange={(v) => setFilters({ ...filters, frequency: v })}
@@ -115,11 +126,11 @@ export default function Schedules() {
         title="Schedules"
         subtitle="Automated, recurring scans with timezone-aware cron."
         actions={can("create:schedules") && (
-          <button className="btn-primary" onClick={() => setOpen(true)} disabled={!repos.length}>+ New Schedule</button>
+          <button className="btn-primary" onClick={() => { setForm(empty); setError(""); setErrors({}); setOpen(true); }} disabled={!repos.length}>+ New Schedule</button>
         )}
       />
 
-      <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, reloadKey]} exportName="schedules"
+      <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, orgParam, reloadKey]} exportName="schedules"
         toolbar={toolbar} facets={facets} searchPlaceholder="Search name, type…"
         initialSort={{ key: "createdAt", dir: "desc" }} pageSize={25}
         emptyIcon="◷" emptyTitle="No schedules yet" emptyHint="Automate scans by creating a schedule."
@@ -138,9 +149,9 @@ export default function Schedules() {
           <button className="btn-primary" onClick={create} disabled={saving || !form.name || !form.repository}>{saving ? <Spinner /> : "Create"}</button>
         </>}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Schedule name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Nightly security scan" /></Field>
-          <Field label="Repository">
-            <Select value={form.repository} onChange={(v) => setForm({ ...form, repository: v })}
+          <Field label="Schedule name" required error={errors.name}><input className={inputCls(errors.name)} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="e.g. Nightly security scan" /></Field>
+          <Field label="Repository" required error={errors.repository}>
+            <Select value={form.repository} invalid={!!errors.repository} onChange={(v) => { setForm({ ...form, repository: v }); if (errors.repository) setErrors({ ...errors, repository: undefined }); }}
               options={[{ value: "", label: "Select…" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
           </Field>
           <Field label="Frequency"><Select value={form.frequency} onChange={(v) => setForm({ ...form, frequency: v })} options={FREQUENCIES} /></Field>

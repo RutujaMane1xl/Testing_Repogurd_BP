@@ -7,6 +7,7 @@ import FilterSelect from "../components/FilterSelect.jsx";
 import RepositoryCard from "../components/RepositoryCard.jsx";
 import RepositoryFormModal from "../components/RepositoryFormModal.jsx";
 import ScanModal from "../components/ScanModal.jsx";
+import { useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 
 const VISIBILITY = ["public", "private"];
 const STATUS = ["connected", "disconnected", "error"];
@@ -14,6 +15,7 @@ const PAGE_SIZES = [9, 18, 30, 60];
 
 export default function Repositories() {
   const { can } = useAuth();
+  const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [projects, setProjects] = useState([]);
   const [filters, setFilters] = useState({ project: "", visibility: "", status: "" });
   const [query, setQuery] = useState("");
@@ -33,7 +35,7 @@ export default function Repositories() {
   useEffect(() => { const t = setTimeout(() => setDebouncedQ(query), 300); return () => clearTimeout(t); }, [query]);
 
   // reset to page 1 whenever the filters / search / page size change
-  const filterKey = JSON.stringify([filters, debouncedQ, pageSize]);
+  const filterKey = JSON.stringify([filters, debouncedQ, pageSize, orgParam]);
   useEffect(() => { setPage((p) => (p === 1 ? p : 1)); }, [filterKey]);
 
   const load = useCallback(() => {
@@ -42,6 +44,7 @@ export default function Repositories() {
       .get("/repositories" + qs({
         page, pageSize, q: debouncedQ,
         project: filters.project, visibility: filters.visibility, status: filters.status,
+        organization: orgParam,
       }))
       .then((res) => {
         const d = { rows: res.rows || [], total: res.total || 0, filtered: res.filtered ?? 0 };
@@ -51,7 +54,7 @@ export default function Repositories() {
       })
       .catch(() => setData({ rows: [], total: 0, filtered: 0 }))
       .finally(() => setLoading(false));
-  }, [page, pageSize, debouncedQ, filters]);
+  }, [page, pageSize, debouncedQ, filters, orgParam]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -99,6 +102,9 @@ export default function Repositories() {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or URL…"
             className="w-full bg-surface2 border border-line rounded-lg pl-9 pr-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-brand/60 focus:bg-surface transition" />
         </div>
+        {isSuper && (
+          <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />
+        )}
         <FilterSelect icon="projects" value={filters.project} onChange={(v) => setFilters({ ...filters, project: v })}
           options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p._id, label: p.name }))]} />
         <FilterSelect icon="lock" value={filters.visibility} onChange={(v) => setFilters({ ...filters, visibility: v })}
@@ -126,7 +132,7 @@ export default function Repositories() {
         <div className={`grid sm:grid-cols-2 lg:grid-cols-3 gap-4 transition ${loading ? "opacity-60 pointer-events-none" : ""}`}>
           {rows.map((r) => (
             <RepositoryCard
-              key={r._id} repo={r} can={can} busy={busy === r._id} showProject
+              key={r._id} repo={r} can={can} busy={busy === r._id} showProject showOrg={showOrg}
               onScan={setScanRepo} onVerify={verify} onDisconnect={disconnect} onEdit={edit} onDelete={remove}
             />
           ))}

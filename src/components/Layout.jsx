@@ -6,6 +6,7 @@ import { Menu, MenuItem } from "./ui.jsx";
 import ThemeMenu from "./ThemeMenu.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import NotificationCenter from "./NotificationCenter.jsx";
+import OrgSwitcher from "./OrgSwitcher.jsx";
 import { api } from "../api.js";
 
 const NAV = [
@@ -21,11 +22,17 @@ const NAV = [
     { to: "/bugs", label: "Bugs", icon: "bug", perm: "view:bugs" },
   ]},
   { group: "Administration", items: [
-    { to: "/users", label: "Users", icon: "users", perm: "view:users" },
+    { to: "/members", label: "Organization Members", icon: "users", perm: "view:members" },
+    { to: "/users", label: "System Users", icon: "users", superOnly: true },
     { to: "/roles", label: "Roles & Permissions", icon: "shield", perm: "manage:roles" },
     { to: "/custom-patterns", label: "Custom Patterns", icon: "braces", perm: "manage:patterns" },
-    { to: "/audit", label: "Audit Log", icon: "activity", perm: "manage:system" },
-    { to: "/settings", label: "Settings", icon: "settings", perm: "manage:smtp" },
+    { to: "/organization", label: "Organization", icon: "settings", perm: "manage:organization" },
+    { to: "/email-logs", label: "Email Logs", icon: "mail", perm: "manage:organization" },
+    { to: "/audit", label: "Audit Log", icon: "activity", superOnly: true },
+    { to: "/settings", label: "Settings", icon: "settings", superOnly: true },
+  ]},
+  { group: "Platform", superOnly: true, items: [
+    { to: "/platform", label: "All Organizations", icon: "globe" },
   ]},
   { group: "Account", items: [
     { to: "/profile", label: "Profile", icon: "user" }, // no perm — everyone
@@ -34,13 +41,20 @@ const NAV = [
 
 const CRUMB = {
   "/": "Dashboard", "/reports": "Reports", "/projects": "Projects", "/repositories": "Repositories",
-  "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "Users",
+  "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "System Users",
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log",
+  "/members": "Organization Members", "/organization": "Organization", "/platform": "All Organizations", "/email-logs": "Email Logs",
 };
 
 export default function Layout() {
-  const { user, logout, can } = useAuth();
+  const { user, organizations, activeOrg, isImpersonating, impersonatedOrg, stopImpersonation, logout, can } = useAuth();
+  // Platform-only features are hidden while impersonating (the super admin is
+  // browsing as the org, read-only).
+  const effectiveSuper = !!user?.isSuperAdmin && !isImpersonating;
+  // Role label for the active org: Super Admin / Owner / role name / Member.
+  const activeOrgObj = (organizations || []).find((o) => String(o._id) === String(activeOrg));
+  const roleLabel = user?.isSuperAdmin ? "Super Admin" : activeOrgObj?.isOwner ? "Owner" : activeOrgObj?.role || "Member";
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("awt_sidebar") === "1");
@@ -93,9 +107,14 @@ export default function Layout() {
           </button>
         </div>
 
+        <OrgSwitcher collapsed={collapsed} />
+
         <nav className="flex-1 overflow-y-auto py-4 px-2.5 space-y-5">
           {NAV.map((section) => {
-            const items = section.items.filter((i) => !i.perm || can(i.perm));
+            if (section.superOnly && !effectiveSuper) return null;
+            const items = section.items.filter(
+              (i) => (!i.superOnly || effectiveSuper) && (!i.perm || can(i.perm))
+            );
             if (!items.length) return null;
             return (
               <div key={section.group}>
@@ -129,7 +148,7 @@ export default function Layout() {
               </div>
               <div className={`min-w-0 flex-1 text-left ${labelHide}`}>
                 <p className="text-sm font-medium text-ink truncate">{user?.name}</p>
-                <p className="text-[11px] text-muted truncate">{user?.isSuperAdmin ? "Super Admin" : "Sub Admin"}</p>
+                <p className="text-[11px] text-muted truncate">{roleLabel}</p>
               </div>
             </button>
           }>
@@ -146,7 +165,7 @@ export default function Layout() {
 
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 shrink-0 border-b border-line bg-panel/50 backdrop-blur flex items-center gap-2 sm:gap-3 px-3 sm:px-6">
+        <header className="relative z-30 h-16 shrink-0 border-b border-line bg-panel/50 backdrop-blur flex items-center gap-2 sm:gap-3 px-3 sm:px-6">
           <button onClick={toggleSidebar} className="w-9 h-9 grid place-items-center rounded-lg text-dim hover:text-ink hover:bg-surface2 transition shrink-0" title="Menu">
             <Icon name="menu" className="w-5 h-5" />
           </button>
@@ -193,7 +212,19 @@ export default function Layout() {
           </Menu>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        {isImpersonating && (
+          <div className="shrink-0 flex items-center gap-3 px-4 sm:px-6 py-2.5 bg-warn/15 border-b border-warn/30 text-sm">
+            <Icon name="eye" className="w-4 h-4 text-warn shrink-0" />
+            <span className="text-ink flex-1">
+              You are currently viewing <b>{impersonatedOrg?.name || "this organization"}</b> in impersonation mode (read-only).
+            </span>
+            <button onClick={stopImpersonation} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-surface border border-line2 text-ink hover:border-warn/50 transition text-xs font-semibold">
+              <Icon name="logout" className="w-3.5 h-3.5" /> Exit impersonation
+            </button>
+          </div>
+        )}
+
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 isolate">
           <Outlet />
         </main>
       </div>

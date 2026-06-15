@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
-import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 
 // Suggested categories (free-form — type your own too).
 const CATEGORIES = [
-  "auth", "injection", "passwords", "api", "cloud", "ai", "security",
+  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "security",
   "functional", "performance", "accessibility", "seo", "uiux", "domains",
   "urls", "env", "secrets", "credentials", "pii", "links", "network", "contact",
 ];
@@ -42,6 +42,7 @@ export default function CustomPatterns() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(blank);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [test, setTest] = useState({ sample: "", result: null });
 
@@ -68,11 +69,11 @@ export default function CustomPatterns() {
   const loadStats = useCallback(() => api.get("/custom-patterns/stats").then(setStats).catch(() => setStats(null)), []);
   useEffect(() => { loadStats(); }, [loadStats]);
 
-  const openCreate = () => { setEditing(null); setForm(blank); setError(""); setTest({ sample: "", result: null }); setOpen(true); };
+  const openCreate = () => { setEditing(null); setForm(blank); setError(""); setErrors({}); setTest({ sample: "", result: null }); setOpen(true); };
   const openEdit = (p) => {
     setEditing(p);
     setForm({ ...blank, ...p, exclusions: (p.exclusions || []).join("\n") });
-    setError(""); setTest({ sample: "", result: null }); setOpen(true);
+    setError(""); setErrors({}); setTest({ sample: "", result: null }); setOpen(true);
   };
 
   const payload = () => ({
@@ -81,6 +82,9 @@ export default function CustomPatterns() {
   });
 
   const save = async () => {
+    const errs = validateRequired(form, { name: "Rule name", category: "Category", pattern: form.matchType === "regex" ? "Regular expression" : "Keyword / value to match" });
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
     setSaving(true); setError("");
     try {
       if (editing) await api.put(`/custom-patterns/${editing._id}`, payload());
@@ -231,9 +235,9 @@ export default function CustomPatterns() {
         </>}>
         <div className="space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
-            <Field label="Rule name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Internal API host" /></Field>
-            <Field label="Category">
-              <input className="input" list="cp-cats" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value.toLowerCase() })} placeholder="e.g. injection, secrets, api" />
+            <Field label="Rule name" required error={errors.name}><input className={inputCls(errors.name)} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="Internal API host" /></Field>
+            <Field label="Category" required error={errors.category}>
+              <input className={inputCls(errors.category)} list="cp-cats" value={form.category} onChange={(e) => { setForm({ ...form, category: e.target.value.toLowerCase() }); if (errors.category) setErrors({ ...errors, category: undefined }); }} placeholder="e.g. injection, secrets, api" />
               <datalist id="cp-cats">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
             </Field>
           </div>
@@ -267,12 +271,12 @@ export default function CustomPatterns() {
             </p>
           </Field>
 
-          <Field label={form.matchType === "regex" ? "Regular expression" : "Keyword / value to match"}>
+          <Field label={form.matchType === "regex" ? "Regular expression" : "Keyword / value to match"} required error={errors.pattern}>
             {form.multiline ? (
-              <textarea className="input font-mono text-xs" rows={4} value={form.pattern} onChange={(e) => setForm({ ...form, pattern: e.target.value })}
+              <textarea className={`${inputCls(errors.pattern)} font-mono text-xs`} rows={4} value={form.pattern} onChange={(e) => { setForm({ ...form, pattern: e.target.value }); if (errors.pattern) setErrors({ ...errors, pattern: undefined }); }}
                 placeholder={form.matchType === "regex" ? "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----" : "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"} />
             ) : (
-              <input className="input font-mono" value={form.pattern} onChange={(e) => setForm({ ...form, pattern: e.target.value })}
+              <input className={`${inputCls(errors.pattern)} font-mono`} value={form.pattern} onChange={(e) => { setForm({ ...form, pattern: e.target.value }); if (errors.pattern) setErrors({ ...errors, pattern: undefined }); }}
                 placeholder={form.matchType === "regex" ? "AKIA[0-9A-Z]{16}" : "api.internal.acme.com"} />
             )}
           </Field>

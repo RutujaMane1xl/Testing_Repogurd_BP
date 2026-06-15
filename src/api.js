@@ -1,5 +1,24 @@
-// Tiny fetch wrapper that injects the JWT and parses JSON/errors uniformly.
+// Tiny fetch wrapper that injects the JWT + active-org header, and parses
+// JSON/errors uniformly.
 const TOKEN_KEY = "awt_token";
+const ORG_KEY = "awt_org";
+const IMPERSONATE_KEY = "awt_impersonate";
+
+// The active organization id. Sent as `x-org-id` so the backend scopes every
+// request to this tenant. Switching orgs = orgStore.set(id) + re-fetch /auth/me.
+export const orgStore = {
+  get: () => localStorage.getItem(ORG_KEY) || "",
+  set: (id) => (id ? localStorage.setItem(ORG_KEY, id) : localStorage.removeItem(ORG_KEY)),
+  clear: () => localStorage.removeItem(ORG_KEY),
+};
+
+// When a super admin "impersonates" an organization, this holds that org id. It
+// makes the request read-only and locked to that single org (x-impersonate: 1).
+export const impersonateStore = {
+  get: () => localStorage.getItem(IMPERSONATE_KEY) || "",
+  set: (id) => (id ? localStorage.setItem(IMPERSONATE_KEY, id) : localStorage.removeItem(IMPERSONATE_KEY)),
+  clear: () => localStorage.removeItem(IMPERSONATE_KEY),
+};
 
 // API base URL — chosen by the VITE_APP_ENV flag in .env:
 //   development -> VITE_DEV_API_URL  (dev: "/api", proxied to the backend)
@@ -20,6 +39,9 @@ async function request(method, path, body) {
   const headers = { "Content-Type": "application/json" };
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
+  const org = orgStore.get();
+  if (org) headers["x-org-id"] = org;
+  if (impersonateStore.get()) headers["x-impersonate"] = "1";
 
   const res = await fetch(`${API_BASE}${path}`, {
     method,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Badge, Modal, Field, Select, Spinner, ErrorText, useToast } from "../components/ui.jsx";
+import { PageHeader, Badge, Modal, Field, Select, Spinner, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
@@ -19,6 +19,7 @@ export default function Users() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => { api.get("/roles").then(setRoles).catch(() => {}); }, []);
@@ -31,6 +32,12 @@ export default function Users() {
   const reload = () => setReloadKey((k) => k + 1);
 
   const create = async () => {
+    const errs = validateRequired(form, {
+      name: "Full name", email: "Email", password: "Temporary password",
+      ...(form.isSuperAdmin ? {} : { role: "Role" }),
+    });
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
     setSaving(true); setError("");
     try { await api.post("/users", { ...form, role: form.role || null }); setOpen(false); setForm(empty); reload(); toast.success("User created"); }
     catch (e) { setError(e.message); } finally { setSaving(false); }
@@ -79,8 +86,8 @@ export default function Users() {
 
   return (
     <div>
-      <PageHeader title="Users" subtitle="Manage admins and sub-admins."
-        actions={can("create:users") && <button className="btn-primary" onClick={() => setOpen(true)}><Icon name="plus" className="w-4 h-4" /> New User</button>} />
+      <PageHeader title="System Users" subtitle="Manage admins and sub-admins."
+        actions={can("create:users") && <button className="btn-primary" onClick={() => { setForm(empty); setError(""); setErrors({}); setOpen(true); }}><Icon name="plus" className="w-4 h-4" /> New User</button>} />
 
       <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, reloadKey]} exportName="users" getId={(u) => u.id}
         toolbar={toolbar} facets={facets} searchPlaceholder="Search name, email…"
@@ -105,11 +112,11 @@ export default function Users() {
           <button className="btn-primary" onClick={create} disabled={saving || !form.name || !form.email || !form.password}>{saving ? <Spinner /> : "Create"}</button>
         </>}>
         <div className="space-y-4">
-          <Field label="Full name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Priya Shah" /></Field>
-          <Field label="Email"><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@company.com" /></Field>
-          <Field label="Temporary password"><input className="input" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="They'll change it on first login" /></Field>
-          <Field label="Role">
-            <Select value={form.role} onChange={(v) => setForm({ ...form, role: v })}
+          <Field label="Full name" required error={errors.name}><input className={inputCls(errors.name)} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="e.g. Priya Shah" /></Field>
+          <Field label="Email" required error={errors.email}><input className={inputCls(errors.email)} type="email" value={form.email} onChange={(e) => { setForm({ ...form, email: e.target.value }); if (errors.email) setErrors({ ...errors, email: undefined }); }} placeholder="name@company.com" /></Field>
+          <Field label="Temporary password" required error={errors.password}><input className={inputCls(errors.password)} value={form.password} onChange={(e) => { setForm({ ...form, password: e.target.value }); if (errors.password) setErrors({ ...errors, password: undefined }); }} placeholder="They'll change it on first login" /></Field>
+          <Field label="Role" required={!form.isSuperAdmin} error={errors.role}>
+            <Select value={form.role} invalid={!!errors.role} onChange={(v) => { setForm({ ...form, role: v }); if (errors.role) setErrors({ ...errors, role: undefined }); }}
               options={[{ value: "", label: "No role (no access)" }, ...roles.map((r) => ({ value: r._id, label: r.name }))]} />
           </Field>
           <label className="flex items-center gap-2 text-sm text-dim">

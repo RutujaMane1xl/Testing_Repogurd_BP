@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
+import { useOrgFilter, orgFilterOptions, OrgTag } from "../components/orgColumn.jsx";
 
 const ENVS = [
   { value: "development", label: "Development" },
@@ -13,11 +14,15 @@ const ENVS = [
 ];
 const STATUS = ["active", "archived"];
 const PAGE_SIZES = [9, 18, 30, 60];
-const blank = { name: "", description: "", environment: "development", timezone: "UTC" };
+const blank = { name: "", description: "", environment: "development", timezone: "UTC", members: [] };
 
 export default function Projects() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const toast = useToast();
+  // Only org admins/owners ("*") can assign a project to specific members.
+  const canAssign = !!user?.permissions?.includes("*");
+  const [orgMembers, setOrgMembers] = useState([]);
   const [filters, setFilters] = useState({ environment: "", status: "" });
   const [query, setQuery] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
@@ -27,21 +32,25 @@ export default function Projects() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [formOrg, setFormOrg] = useState(""); // org the project belongs to (for super-admin scoping)
   const [form, setForm] = useState(blank);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  // For super admins, scope a project mutation to that project's org.
+  const orgQ = (o) => (isSuper ? { organization: o || undefined } : {});
 
   // debounce search
   useEffect(() => { const t = setTimeout(() => setDebouncedQ(query), 300); return () => clearTimeout(t); }, [query]);
 
-  // reset to page 1 when filters/search/pageSize change
-  const filterKey = JSON.stringify([filters, debouncedQ, pageSize]);
+  // reset to page 1 when filters/search/pageSize/org change
+  const filterKey = JSON.stringify([filters, debouncedQ, pageSize, orgParam]);
   useEffect(() => { setPage((p) => (p === 1 ? p : 1)); }, [filterKey]);
 
   const load = useCallback(() => {
     setLoading(true);
     return api
-      .get("/projects" + qs({ page, pageSize, q: debouncedQ, environment: filters.environment, status: filters.status }))
+      .get("/projects" + qs({ page, pageSize, q: debouncedQ, environment: filters.environment, status: filters.status, organization: orgParam }))
       .then((res) => {
         const d = { rows: res.rows || [], total: res.total || 0, filtered: res.filtered ?? 0 };
         setData(d);
@@ -50,29 +59,49 @@ export default function Projects() {
       })
       .catch(() => setData({ rows: [], total: 0, filtered: 0 }))
       .finally(() => setLoading(false));
-  }, [page, pageSize, debouncedQ, filters]);
+  }, [page, pageSize, debouncedQ, filters, orgParam]);
 
   useEffect(() => { load(); }, [load]);
 
-  const openCreate = () => { setEditingId(null); setForm(blank); setError(""); setOpen(true); };
+  // Assignable members for the picker — scoped to the project's OWN organization
+  // (so only that org's members are offered), and excluding owners/admins, who
+  // already see every project. Loaded when the modal opens.
+  useEffect(() => {
+    if (!canAssign || !open) return;
+    api.get("/members" + qs({ page: 1, pageSize: 200, ...orgQ(formOrg) }))
+      .then((r) => setOrgMembers((r.rows || r || [])
+        .filter((m) => m.user && !m.isOwner)
+        .map((m) => ({ id: String(m.user._id), name: m.user.name || m.invitedEmail, email: m.user.email }))))
+      .catch(() => setOrgMembers([]));
+  }, [canAssign, open, formOrg]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openCreate = () => { setEditingId(null); setFormOrg(orgParam && orgParam !== "all" ? orgParam : ""); setForm(blank); setError(""); setErrors({}); setOpen(true); };
   const openEdit = (p) => {
     setEditingId(p._id);
-    setForm({ name: p.name, description: p.description || "", environment: p.environment, timezone: p.timezone || "UTC" });
-    setError(""); setOpen(true);
+    setFormOrg(String(p.organization?._id || p.organization || ""));
+    setForm({ name: p.name, description: p.description || "", environment: p.environment, timezone: p.timezone || "UTC", members: (p.members || []).map(String) });
+    setError(""); setErrors({}); setOpen(true);
   };
+  const toggleMember = (id) =>
+    setForm((f) => ({ ...f, members: f.members.includes(id) ? f.members.filter((x) => x !== id) : [...f.members, id] }));
 
   const save = async () => {
+    const errs = validateRequired(form, { name: "Project name", timezone: "Timezone" });
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
     setSaving(true); setError("");
     try {
-      if (editingId) { await api.put(`/projects/${editingId}`, form); toast.success("Project updated"); }
-      else { await api.post("/projects", form); toast.success("Project created"); }
+      const oq = qs(orgQ(formOrg));
+      if (editingId) { await api.put(`/projects/${editingId}${oq}`, form); toast.success("Project updated"); }
+      else { await api.post(`/projects${oq}`, form); toast.success("Project created"); }
       setOpen(false); load();
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
 
-  const remove = async (id) => {
+  const remove = async (p) => {
     if (!confirm("Delete this project and all its repositories?")) return;
-    await api.del(`/projects/${id}`); load(); toast.success("Project deleted");
+    await api.del(`/projects/${p._id}` + qs(orgQ(p.organization?._id || p.organization)));
+    load(); toast.success("Project deleted");
   };
 
   const rows = data?.rows || [];
@@ -107,6 +136,9 @@ export default function Projects() {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or description…"
             className="w-full bg-surface2 border border-line rounded-lg pl-9 pr-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-brand/60 focus:bg-surface transition" />
         </div>
+        {isSuper && (
+          <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />
+        )}
         <FilterSelect value={filters.environment} onChange={(v) => setFilters({ ...filters, environment: v })}
           options={[{ value: "", label: "All environments" }, ...ENVS.map((e) => ({ value: e.value, label: e.label }))]} />
         <FilterSelect value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })}
@@ -144,6 +176,7 @@ export default function Projects() {
                 </Badge>
               </div>
               <p className="text-sm text-dim mt-3 min-h-[40px] line-clamp-2">{p.description || "No description"}</p>
+              {showOrg && <div className="mt-2"><OrgTag organization={p.organization} /></div>}
               <div className="flex items-center justify-between mt-4 pt-3 border-t border-line text-xs">
                 <Link to={`/projects/${p._id}`} className="inline-flex items-center gap-1.5 text-dim hover:text-ink">
                   <Icon name="repo" className="w-3.5 h-3.5" /> {p.repositoryCount} repositories
@@ -156,7 +189,7 @@ export default function Projects() {
                     </button>
                   )}
                   {can("delete:projects") && (
-                    <button onClick={() => remove(p._id)} className="text-danger hover:text-danger">Delete</button>
+                    <button onClick={() => remove(p)} className="text-danger hover:text-danger">Delete</button>
                   )}
                 </div>
               </div>
@@ -201,18 +234,41 @@ export default function Projects() {
         }
       >
         <div className="space-y-4">
-          <Field label="Project name">
-            <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Mobile App Backend" />
+          <Field label="Project name" required error={errors.name}>
+            <input className={inputCls(errors.name)} value={form.name}
+              onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }}
+              placeholder="e.g. Mobile App Backend" />
           </Field>
           <Field label="Description">
             <textarea className="input" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What this project covers (optional)" />
           </Field>
-          <Field label="Environment">
+          <Field label="Environment" required>
             <Select value={form.environment} onChange={(v) => setForm({ ...form, environment: v })} options={ENVS} />
           </Field>
-          <Field label="Timezone (IANA)">
-            <input className="input" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="e.g. America/New_York" />
+          <Field label="Timezone (IANA)" required error={errors.timezone}>
+            <input className={inputCls(errors.timezone)} value={form.timezone}
+              onChange={(e) => { setForm({ ...form, timezone: e.target.value }); if (errors.timezone) setErrors({ ...errors, timezone: undefined }); }}
+              placeholder="e.g. America/New_York" />
           </Field>
+          {canAssign && (
+            <Field label="Assigned members" hint="Only assigned members (plus owners & admins) can see this project and its repositories.">
+              {orgMembers.length === 0 ? (
+                <p className="text-xs text-muted">No members to assign yet — invite teammates from the Members page.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2 max-h-40 overflow-auto p-0.5">
+                  {orgMembers.map((m) => {
+                    const on = form.members.includes(m.id);
+                    return (
+                      <button key={m.id} type="button" onClick={() => toggleMember(m.id)} title={m.email}
+                        className={`px-2.5 py-1 rounded-md text-xs border transition ${on ? "bg-brand/20 border-brand text-ink" : "border-line text-dim hover:border-line2"}`}>
+                        {on && <Icon name="check" className="w-3 h-3 inline mr-1 -mt-0.5" />}{m.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </Field>
+          )}
           <ErrorText>{error}</ErrorText>
         </div>
       </Modal>

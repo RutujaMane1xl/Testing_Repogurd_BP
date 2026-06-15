@@ -5,6 +5,7 @@ import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import StatusPill from "../components/StatusPill.jsx";
+import { orgColumn, useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 
 const sevTone = { critical: "red", high: "red", medium: "yellow", low: "blue", info: "slate" };
 const sevRank = { critical: 5, high: 4, medium: 3, low: 2, info: 1 };
@@ -26,6 +27,7 @@ const isSuppressed = (s) => s === "resolved" || s === "ignored";
 
 export default function Bugs() {
   const toast = useToast();
+  const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [projects, setProjects] = useState([]);
   const [filters, setFilters] = useState({ status: "", severity: "", project: "", type: "" });
   const [detail, setDetail] = useState(null);
@@ -40,12 +42,15 @@ export default function Bugs() {
         page, pageSize, sort, dir, q,
         status: filters.status, severity: filters.severity,
         category: filters.type, project: filters.project,
+        organization: orgParam,
       })),
-    [filters]
+    [filters, orgParam]
   );
   const reload = () => setReloadKey((k) => k + 1);
 
-  const setStatus = async (id, status) => { await api.patch(`/bugs/${id}`, { status }); reload(); };
+  // Super admins act within each bug's own organization (the list may span orgs).
+  const bugOrg = (b) => (isSuper ? b?.organization?._id || b?.organization : undefined);
+  const setStatus = async (b, status) => { await api.patch(`/bugs/${b._id}` + qs({ organization: bugOrg(b) }), { status }); reload(); };
   const bulkStatus = async (ids, status, clear) => {
     try {
       await api.post("/bugs/bulk-status", { ids, status });
@@ -53,9 +58,10 @@ export default function Bugs() {
       toast.success(`${ids.length} marked ${status.replace("_", " ")}`, isSuppressed(status) ? "These findings will be skipped in future scans." : undefined);
     } catch (e) { toast.error("Update failed", e.message); }
   };
-  const setDetailStatus = async (status) => { await api.patch(`/bugs/${detail._id}`, { status }); setDetail({ ...detail, status }); reload(); };
+  const setDetailStatus = async (status) => { await api.patch(`/bugs/${detail._id}` + qs({ organization: bugOrg(detail) }), { status }); setDetail({ ...detail, status }); reload(); };
 
   const columns = [
+    ...(showOrg ? [orgColumn] : []),
     { key: "category", header: "Type", sortable: true,
       exportValue: (b) => catInfo(b.category).label,
       render: (b) => <Badge tone={catInfo(b.category).tone}>{catInfo(b.category).label}</Badge> },
@@ -73,11 +79,14 @@ export default function Bugs() {
     { key: "file", header: "Location", sortable: true, className: "font-mono text-xs text-muted",
       exportValue: (b) => `${b.file}:${b.line}`, render: (b) => `${b.file}:${b.line}` },
     { key: "status", header: "Status", sortable: true, hideable: false,
-      render: (b) => <StatusPill value={b.status} options={STATUS} suppressed={isSuppressed(b.status)} onChange={(s) => setStatus(b._id, s)} /> },
+      render: (b) => <StatusPill value={b.status} options={STATUS} suppressed={isSuppressed(b.status)} onChange={(s) => setStatus(b, s)} /> },
   ];
 
   const toolbar = (
     <>
+      {isSuper && (
+        <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />
+      )}
       <FilterSelect icon="projects" value={filters.project} onChange={(v) => setFilters({ ...filters, project: v })}
         options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p._id, label: p.name }))]} />
       <FilterSelect icon="bug" value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })}
@@ -119,7 +128,7 @@ export default function Bugs() {
         <span>Findings marked <b className="text-ok">Resolved</b> or <b className="text-muted">Ignored</b> are suppressed — they won't be re-detected or recreated on the next scan. Set back to <b>Open</b> to un-suppress.</span>
       </div>
 
-      <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, reloadKey]} exportName="bugs"
+      <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, orgParam, reloadKey]} exportName="bugs"
         searchPlaceholder="Search issue, file, evidence…" toolbar={toolbar} facets={facets} selectable
         initialSort={{ key: "severity", dir: "desc" }} pageSize={25} onRowClick={(b) => setDetail(b)}
         bulkActions={(ids, clear) => (
