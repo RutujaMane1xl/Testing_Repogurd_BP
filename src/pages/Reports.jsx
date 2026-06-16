@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, qs } from "../api.js";
-import { PageHeader, Card, Badge, Spinner, Stat, useToast } from "../components/ui.jsx";
+import { api, qs, downloadFile } from "../api.js";
+import { PageHeader, Card, Badge, Spinner, Stat, useToast, Menu, MenuItem, MenuLabel } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import { useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
@@ -127,11 +127,11 @@ export default function Reports() {
   const resolvedRate = totalBugs ? Math.round((resolved / totalBugs) * 100) : 0;
   const scanTrend = (data.recentScans || []).slice().reverse().map((s) => s.findingsCount || 0);
 
-  const exportReport = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = "report.json"; a.click(); URL.revokeObjectURL(url);
-    toast.success("Report exported");
+  const exportAs = async (format) => {
+    try {
+      await downloadFile("/reports/export" + qs({ format, organization: orgParam }), `repoguard-report.${format}`);
+      toast.success(`Exported as ${format.toUpperCase()}`);
+    } catch (e) { toast.error("Export failed", e.message); }
   };
 
   return (
@@ -139,7 +139,14 @@ export default function Reports() {
       <PageHeader title="Reports" subtitle="Security posture, scan activity and repository health."
         actions={<>
           {isSuper && <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />}
-          <button className="btn-ghost" onClick={exportReport}><Icon name="download" className="w-4 h-4" /> Export report</button>
+          <Menu trigger={
+            <button className="btn-ghost"><Icon name="download" className="w-4 h-4" /> Export report <Icon name="chevronDown" className="w-3.5 h-3.5" /></button>
+          }>
+            <MenuLabel>Export as</MenuLabel>
+            <MenuItem onClick={() => exportAs("pdf")}><Icon name="printer" className="w-4 h-4" /> PDF document</MenuItem>
+            <MenuItem onClick={() => exportAs("xlsx")}><Icon name="reports" className="w-4 h-4" /> Excel (.xlsx)</MenuItem>
+            <MenuItem onClick={() => exportAs("csv")}><Icon name="braces" className="w-4 h-4" /> CSV</MenuItem>
+          </Menu>
         </>} />
 
       {/* KPIs */}

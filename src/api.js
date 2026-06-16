@@ -77,6 +77,28 @@ export const api = {
   del: (p) => request("DELETE", p),
 };
 
+// Download a file from an authenticated endpoint (sends the JWT + org headers,
+// then triggers a browser download of the returned blob).
+export async function downloadFile(path, filename) {
+  const headers = {};
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const org = orgStore.get();
+  if (org) headers["x-org-id"] = org;
+  if (impersonateStore.get()) headers["x-impersonate"] = "1";
+  const res = await fetch(`${API_BASE}${path}`, { headers });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 // Build a `?a=1&b=2` query string, skipping empty/null/undefined values.
 export function qs(params = {}) {
   const sp = new URLSearchParams();
