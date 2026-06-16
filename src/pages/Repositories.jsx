@@ -91,7 +91,7 @@ export default function Repositories() {
           </button>
         )}
       />
-      {!projects.length && (
+      {can("create:repositories") && !projects.length && (
         <p className="text-warn text-sm mb-4">Create a project first before adding repositories.</p>
       )}
 

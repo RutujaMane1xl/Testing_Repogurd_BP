@@ -26,6 +26,7 @@ import Members from "./pages/Members.jsx";
 import OrganizationSettings from "./pages/OrganizationSettings.jsx";
 import Platform from "./pages/Platform.jsx";
 import EmailLogs from "./pages/EmailLogs.jsx";
+import EmailPreferences from "./pages/EmailPreferences.jsx";
 
 export default function App() {
   return (
@@ -61,6 +62,7 @@ export default function App() {
         <Route path="/organization" element={<OrganizationSettings />} />
         <Route path="/platform" element={<Platform />} />
         <Route path="/email-logs" element={<EmailLogs />} />
+        <Route path="/email-preferences" element={<EmailPreferences />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -89,7 +89,7 @@ export default function Profile() {
 
   return (
     <div className="max-w-4xl">
-      <PageHeader title="Your Profile" subtitle="Manage your account, security and preferences." />
+      <PageHeader title="My Profile" subtitle="Manage your account, security and preferences." />
 
       {/* identity header */}
       <Card className="mb-5">

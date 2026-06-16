@@ -53,7 +53,6 @@ export default function ProjectDetail() {
               <p className="text-dim text-sm mt-1 max-w-2xl">{project.description || "No description"}</p>
               <div className="flex items-center gap-2 mt-3">
                 <Badge tone={envTone[project.environment]}>{project.environment}</Badge>
-                <Badge tone="slate">{project.timezone}</Badge>
                 <Badge tone={project.status === "active" ? "green" : "slate"}>{project.status}</Badge>
               </div>
             </div>

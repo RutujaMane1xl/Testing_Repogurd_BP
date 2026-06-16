@@ -21,21 +21,22 @@ const NAV = [
     { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports" },
     { to: "/bugs", label: "Bugs", icon: "bug", perm: "view:bugs" },
   ]},
-  { group: "Administration", items: [
+  { group: "Organization", items: [
     { to: "/members", label: "Organization Members", icon: "users", perm: "view:members" },
-    { to: "/users", label: "System Users", icon: "users", superOnly: true },
     { to: "/roles", label: "Roles & Permissions", icon: "shield", perm: "manage:roles" },
     { to: "/custom-patterns", label: "Custom Patterns", icon: "braces", perm: "manage:patterns" },
-    { to: "/organization", label: "Organization", icon: "settings", perm: "manage:organization" },
+    { to: "/organization", label: "Plan & Billing", icon: "reports", perm: "view:billing" },
     { to: "/email-logs", label: "Email Logs", icon: "mail", perm: "manage:organization" },
-    { to: "/audit", label: "Audit Log", icon: "activity", superOnly: true },
-    { to: "/settings", label: "Settings", icon: "settings", superOnly: true },
+    { to: "/email-preferences", label: "Email Preferences", icon: "bell", perm: "manage:organization" },
   ]},
   { group: "Platform", superOnly: true, items: [
     { to: "/platform", label: "All Organizations", icon: "globe" },
+    { to: "/users", label: "System Users", icon: "users" },
+    { to: "/settings", label: "Settings", icon: "settings" },
+    { to: "/audit", label: "Audit Log", icon: "activity" },
   ]},
   { group: "Account", items: [
-    { to: "/profile", label: "Profile", icon: "user" }, // no perm — everyone
+    { to: "/profile", label: "My Profile", icon: "user" }, // no perm — everyone
   ]},
 ];
 
@@ -44,7 +45,8 @@ const CRUMB = {
   "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "System Users",
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log",
-  "/members": "Organization Members", "/organization": "Organization", "/platform": "All Organizations", "/email-logs": "Email Logs",
+  "/members": "Organization Members", "/organization": "Plan & Billing", "/platform": "All Organizations", "/email-logs": "Email Logs",
+  "/profile": "My Profile", "/email-preferences": "Email Preferences",
 };
 
 export default function Layout() {
@@ -154,7 +156,7 @@ export default function Layout() {
           }>
             <div className="px-3 py-2 text-xs text-muted border-b border-line mb-1">{user?.email}</div>
             <MenuItem onClick={() => navigate("/profile")}>
-              <Icon name="users" className="w-4 h-4" /> Your profile
+              <Icon name="users" className="w-4 h-4" /> My Profile
             </MenuItem>
             <MenuItem onClick={async () => { await logout(); navigate("/login"); }}>
               <Icon name="logout" className="w-4 h-4" /> Sign out
@@ -204,7 +206,7 @@ export default function Layout() {
               <p className="text-xs text-muted truncate">{user?.email}</p>
             </div>
             <MenuItem onClick={() => navigate("/profile")}>
-              <Icon name="user" className="w-4 h-4" /> Your profile
+              <Icon name="user" className="w-4 h-4" /> My Profile
             </MenuItem>
             <MenuItem onClick={async () => { await logout(); navigate("/login"); }}>
               <Icon name="logout" className="w-4 h-4" /> Sign out

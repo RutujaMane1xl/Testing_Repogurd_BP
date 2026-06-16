@@ -15,6 +15,7 @@ const TARGETS = {
   organization: [
     { key: "scans", label: "Scans" }, { key: "bugs", label: "Findings & bugs" },
     { key: "notifications", label: "Notifications" }, { key: "activity", label: "Activity logs" },
+    { key: "emailLogs", label: "Email logs" },
     { key: "schedules", label: "Schedules" }, { key: "suppressions", label: "Suppressions" },
     { key: "customPatterns", label: "Custom patterns" }, { key: "members", label: "Members" },
     { key: "projects", label: "Projects", danger: true, off: true }, { key: "repositories", label: "Repositories", danger: true, off: true },
@@ -150,8 +151,8 @@ export default function FlushPanel() {
 
       {scope === "system" && (
         <Card className="border-danger/40">
-          <p className="text-sm text-ink"><b>Full system flush</b> deletes every organization (except the default), all members, and all scans, findings, bugs, notifications, schedules, suppressions, org-specific custom patterns and activity logs across the instance.</p>
-          <p className="text-sm text-muted mt-2">Projects and repositories are <b>kept</b> (re-homed to the Super Admin organization). Built-in patterns and user accounts are preserved.</p>
+          <p className="text-sm text-ink"><b>Full system flush</b> deletes every organization (except the default), all members, all user accounts except super admins, and all scans, findings, bugs, notifications, schedules, suppressions, org-specific custom patterns, activity logs and email logs across the instance.</p>
+          <p className="text-sm text-muted mt-2">Projects and repositories are <b>kept</b> (re-homed to the Super Admin organization). Built-in patterns and the super admin account are preserved.</p>
         </Card>
       )}
 

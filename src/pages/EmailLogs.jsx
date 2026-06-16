@@ -35,7 +35,11 @@ export default function EmailLogs() {
     { key: "template", header: "Type", render: (r) => { const t = TEMPLATE[r.template] || { label: r.template, tone: "slate" }; return <Badge tone={t.tone}>{t.label}</Badge>; } },
     { key: "createdAt", header: "Sent", sortable: true, exportValue: (r) => new Date(r.createdAt).toLocaleString(), render: (r) => <span className="text-muted whitespace-nowrap">{relativeTime(r.createdAt)}</span> },
     { key: "status", header: "Delivery", sortable: true,
-      render: (r) => <Badge tone={r.status === "sent" ? "green" : "red"} dot>{r.status === "sent" ? "Delivered" : "Failed"}</Badge> },
+      exportValue: (r) => ({ sent: "Sent", skipped: "Muted", failed: "Failed" }[r.status] || r.status),
+      render: (r) => {
+        const m = { sent: ["green", "Sent"], skipped: ["slate", "Muted"], failed: ["red", "Failed"] }[r.status] || ["slate", r.status];
+        return <Badge tone={m[0]} dot title={r.error || undefined}>{m[1]}</Badge>;
+      } },
     { key: "pdfAttached", header: "PDF", exportValue: (r) => (r.pdfAttached ? "Attached" : "—"),
       render: (r) => r.template === "scan_critical_alert" ? <span className="text-muted text-xs">N/A</span> : <Badge tone={r.pdfAttached ? "green" : "slate"}>{r.pdfAttached ? "Attached" : "—"}</Badge> },
   ];
@@ -44,7 +48,7 @@ export default function EmailLogs() {
     <>
       {isSuper && <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />}
       <FilterSelect value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })}
-        options={[{ value: "", label: "All deliveries" }, { value: "sent", label: "Delivered" }, { value: "failed", label: "Failed" }]} />
+        options={[{ value: "", label: "All deliveries" }, { value: "sent", label: "Sent" }, { value: "skipped", label: "Muted" }, { value: "failed", label: "Failed" }]} />
       <FilterSelect icon="mail" value={filters.template} onChange={(v) => setFilters({ ...filters, template: v })}
         options={[{ value: "", label: "All types" }, { value: "scan_report", label: "Report" }, { value: "scan_critical_alert", label: "Critical alert" }]} />
     </>

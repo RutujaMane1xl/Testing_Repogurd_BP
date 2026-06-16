@@ -4,6 +4,15 @@ import { api, tokenStore, orgStore, impersonateStore } from "./api.js";
 
 const AuthCtx = createContext(null);
 
+// Workspace write actions denied to super admins (read-only overseers). Keep in
+// sync with SUPERADMIN_DENIED_PERMISSIONS in Backend/src/utils/permissions.js.
+const SUPERADMIN_DENIED = new Set([
+  "create:projects", "edit:projects", "delete:projects",
+  "create:repositories", "edit:repositories", "delete:repositories",
+  "create:schedules", "edit:schedules", "delete:schedules",
+  "run:scans", "delete:scans",
+]);
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [organizations, setOrganizations] = useState([]);
@@ -105,9 +114,13 @@ export function AuthProvider({ children }) {
 
   // Permission gate. Super admins / org owners carry "*". BUT in impersonation
   // mode everything is read-only, so only "view:*" permissions are granted.
+  // Super admins are also read-only inside org workspaces: creating/modifying/
+  // running projects, repositories, scans & schedules belongs to organizations,
+  // so those actions are denied (keep this in sync with the backend list).
   const can = (perm) => {
     if (!user) return false;
     if (isImpersonating) return typeof perm === "string" && perm.startsWith("view:");
+    if (user.isSuperAdmin && SUPERADMIN_DENIED.has(perm)) return false;
     return user.permissions?.includes("*") || user.permissions?.includes(perm);
   };
 

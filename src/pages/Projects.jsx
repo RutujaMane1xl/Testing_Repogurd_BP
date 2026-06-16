@@ -5,6 +5,7 @@ import { useAuth } from "../auth.jsx";
 import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
+import MemberAssignPicker from "../components/MemberAssignPicker.jsx";
 import { useOrgFilter, orgFilterOptions, OrgTag } from "../components/orgColumn.jsx";
 
 const ENVS = [
@@ -14,7 +15,7 @@ const ENVS = [
 ];
 const STATUS = ["active", "archived"];
 const PAGE_SIZES = [9, 18, 30, 60];
-const blank = { name: "", description: "", environment: "development", timezone: "UTC", members: [] };
+const blank = { name: "", description: "", environment: "development", members: [] };
 
 export default function Projects() {
   const { can, user } = useAuth();
@@ -64,13 +65,14 @@ export default function Projects() {
   useEffect(() => { load(); }, [load]);
 
   // Assignable members for the picker — scoped to the project's OWN organization
-  // (so only that org's members are offered), and excluding owners/admins, who
-  // already see every project. Loaded when the modal opens.
+  // (so only that org's members are offered), excluding owners/admins (who already
+  // see every project) and only ACTIVE members (invited/pending members who haven't
+  // accepted yet can't be assigned). Loaded when the modal opens.
   useEffect(() => {
     if (!canAssign || !open) return;
     api.get("/members" + qs({ page: 1, pageSize: 200, ...orgQ(formOrg) }))
       .then((r) => setOrgMembers((r.rows || r || [])
-        .filter((m) => m.user && !m.isOwner)
+        .filter((m) => m.user && !m.isOwner && m.status === "active")
         .map((m) => ({ id: String(m.user._id), name: m.user.name || m.invitedEmail, email: m.user.email }))))
       .catch(() => setOrgMembers([]));
   }, [canAssign, open, formOrg]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,14 +81,11 @@ export default function Projects() {
   const openEdit = (p) => {
     setEditingId(p._id);
     setFormOrg(String(p.organization?._id || p.organization || ""));
-    setForm({ name: p.name, description: p.description || "", environment: p.environment, timezone: p.timezone || "UTC", members: (p.members || []).map(String) });
+    setForm({ name: p.name, description: p.description || "", environment: p.environment, members: (p.members || []).map(String) });
     setError(""); setErrors({}); setOpen(true);
   };
-  const toggleMember = (id) =>
-    setForm((f) => ({ ...f, members: f.members.includes(id) ? f.members.filter((x) => x !== id) : [...f.members, id] }));
-
   const save = async () => {
-    const errs = validateRequired(form, { name: "Project name", timezone: "Timezone" });
+    const errs = validateRequired(form, { name: "Project name" });
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setError("");
@@ -245,29 +244,13 @@ export default function Projects() {
           <Field label="Environment" required>
             <Select value={form.environment} onChange={(v) => setForm({ ...form, environment: v })} options={ENVS} />
           </Field>
-          <Field label="Timezone (IANA)" required error={errors.timezone}>
-            <input className={inputCls(errors.timezone)} value={form.timezone}
-              onChange={(e) => { setForm({ ...form, timezone: e.target.value }); if (errors.timezone) setErrors({ ...errors, timezone: undefined }); }}
-              placeholder="e.g. America/New_York" />
-          </Field>
           {canAssign && (
-            <Field label="Assigned members" hint="Only assigned members (plus owners & admins) can see this project and its repositories.">
-              {orgMembers.length === 0 ? (
-                <p className="text-xs text-muted">No members to assign yet — invite teammates from the Members page.</p>
-              ) : (
-                <div className="flex flex-wrap gap-2 max-h-40 overflow-auto p-0.5">
-                  {orgMembers.map((m) => {
-                    const on = form.members.includes(m.id);
-                    return (
-                      <button key={m.id} type="button" onClick={() => toggleMember(m.id)} title={m.email}
-                        className={`px-2.5 py-1 rounded-md text-xs border transition ${on ? "bg-brand/20 border-brand text-ink" : "border-line text-dim hover:border-line2"}`}>
-                        {on && <Icon name="check" className="w-3 h-3 inline mr-1 -mt-0.5" />}{m.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </Field>
+            <MemberAssignPicker
+              members={orgMembers}
+              value={form.members}
+              onChange={(ids) => setForm({ ...form, members: ids })}
+              hint="Only assigned members (plus owners & admins) can see this project and its repositories."
+            />
           )}
           <ErrorText>{error}</ErrorText>
         </div>

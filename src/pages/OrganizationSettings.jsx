@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Card, Badge, Field, Segmented, Spinner, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Spinner, useToast } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 
 const limitLabel = (n) => (n === -1 || n == null ? "Unlimited" : n);
@@ -25,84 +24,19 @@ function UsageBar({ label, used, limit }) {
 }
 
 export default function OrganizationSettings() {
-  const { can, user } = useAuth();
+  const { can } = useAuth();
   const toast = useToast();
-  const [tab, setTab] = useState("profile");
-  const canManage = can("manage:organization");
   const canBilling = can("view:billing");
 
   return (
     <div>
-      <PageHeader title="Organization" subtitle="Manage your organization profile, plan and usage." />
-      <Segmented value={tab} onChange={setTab} options={[
-        { value: "profile", label: "Profile", icon: <Icon name="settings" className="w-4 h-4" /> },
-        ...(canBilling ? [{ value: "billing", label: "Plan & Billing", icon: <Icon name="reports" className="w-4 h-4" /> }] : []),
-        ...(canManage ? [{ value: "danger", label: "Danger zone", icon: <Icon name="alert" className="w-4 h-4" /> }] : []),
-      ]} />
-
-      <div className="mt-6 max-w-3xl">
-        {tab === "profile" && <ProfileTab canManage={canManage} toast={toast} />}
-        {tab === "billing" && canBilling && <BillingTab canManage={can("manage:billing")} toast={toast} />}
-        {tab === "danger" && canManage && <DangerTab isSuper={user?.isSuperAdmin} />}
+      <PageHeader title="Plan & Billing" subtitle="Manage your plan, billing and usage." />
+      <div className="max-w-3xl">
+        {canBilling
+          ? <BillingTab canManage={can("manage:billing")} toast={toast} />
+          : <Card><p className="text-dim text-sm">You don't have permission to view billing.</p></Card>}
       </div>
     </div>
-  );
-}
-
-/* ---------------- Profile ---------------- */
-function ProfileTab({ canManage, toast }) {
-  const [org, setOrg] = useState(null);
-  const [form, setForm] = useState({ name: "", timezone: "" });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [errors, setErrors] = useState({});
-
-  useEffect(() => {
-    api.get("/organizations/current").then((d) => {
-      setOrg(d);
-      if (d) setForm({ name: d.name || "", timezone: d.timezone || "" });
-    }).catch(() => setOrg(false));
-  }, []);
-
-  const save = async () => {
-    const errs = validateRequired(form, { name: "Organization name" });
-    setErrors(errs);
-    if (Object.keys(errs).length) return;
-    setSaving(true); setError("");
-    try { const u = await api.put("/organizations/current", form); setOrg(u); toast.success("Organization updated"); }
-    catch (e) { setError(e.message); } finally { setSaving(false); }
-  };
-
-  if (org === null) return <Spinner />;
-  if (!org) return <Card><p className="text-dim text-sm">No active organization selected.</p></Card>;
-
-  return (
-    <Card className="space-y-5">
-      <div className="flex items-center gap-4 pb-4 border-b border-line">
-        <span className="w-12 h-12 rounded-xl grid place-items-center text-white text-lg font-bold shrink-0"
-          style={{ backgroundImage: "linear-gradient(135deg, rgb(var(--c-accent)), rgb(var(--c-accent2)))" }}>
-          {(org.name || "?").trim()[0]?.toUpperCase()}
-        </span>
-        <div>
-          <p className="font-semibold text-ink">{org.name}</p>
-          <p className="text-muted text-xs">{org.memberCount} member{org.memberCount === 1 ? "" : "s"} · {org.plan?.name || "Free"} plan</p>
-        </div>
-      </div>
-
-      <Field label="Organization name" required error={errors.name}>
-        <input className={inputCls(errors.name)} value={form.name} disabled={!canManage} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="Acme Security" />
-      </Field>
-      <Field label="Timezone" hint="Default timezone for scheduled scans and reports.">
-        <input className="input" value={form.timezone} disabled={!canManage} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="e.g. Asia/Kolkata" />
-      </Field>
-
-      {canManage && (
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <ErrorText>{error}</ErrorText>
-          <button className="btn-primary" onClick={save} disabled={saving || !form.name}>{saving ? <Spinner /> : "Save changes"}</button>
-        </div>
-      )}
-    </Card>
   );
 }
 
@@ -176,23 +110,5 @@ function BillingTab({ canManage, toast }) {
       )}
       {!canManage && <p className="text-xs text-muted">You can view billing but need the <b>manage:billing</b> permission to change plans.</p>}
     </div>
-  );
-}
-
-/* ---------------- Danger ---------------- */
-function DangerTab({ isSuper }) {
-  return (
-    <Card className="border-danger/40">
-      <h3 className="font-semibold text-ink flex items-center gap-2"><Icon name="alert" className="w-4 h-4 text-danger" /> Danger zone</h3>
-      <p className="text-sm text-dim mt-2">
-        Deleting an organization permanently removes its repositories, scans and members. This action is irreversible and is not available
-        as a self-service operation.
-      </p>
-      <p className="text-sm text-muted mt-3">
-        {isSuper
-          ? <>As a super admin you can suspend or remove organizations from the <Link to="/platform" className="text-brand hover:underline">All Organizations</Link> console.</>
-          : <>Contact your platform administrator to suspend or delete this organization.</>}
-      </p>
-    </Card>
   );
 }
