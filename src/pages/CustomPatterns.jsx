@@ -1,8 +1,38 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
-import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, validateRequired, inputCls, RequiredMark } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
+
+// Ready-made regex patterns for the inline generator (one click fills the field).
+const REGEX_PRESETS = {
+  "AWS access key": "AKIA[0-9A-Z]{16}",
+  "API key": "[A-Za-z0-9_\\-]{32,}",
+  "Email": "[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}",
+  "IPv4": "(?:[0-9]{1,3}\\.){3}[0-9]{1,3}",
+  "JWT": "eyJ[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+",
+  "UUID": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+  "Hex secret": "[0-9a-fA-F]{32,}",
+  "Slack token": "xox[baprs]-[0-9A-Za-z\\-]{10,}",
+};
+
+// Infer a regex from an example value: digits → \d, A-Z → [A-Z], a-z → [a-z],
+// other chars escaped literally; consecutive same tokens collapse into {n}.
+function inferRegex(s) {
+  if (!s) return "";
+  const tok = (c) =>
+    /[0-9]/.test(c) ? "\\d" : /[A-Z]/.test(c) ? "[A-Z]" : /[a-z]/.test(c) ? "[a-z]" : c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const a = [...s].map(tok);
+  let o = "", i = 0;
+  while (i < a.length) {
+    let j = i;
+    while (j < a.length && a[j] === a[i]) j++;
+    const n = j - i;
+    o += a[i] + (n > 1 ? `{${n}}` : "");
+    i = j;
+  }
+  return o;
+}
 
 // Suggested categories (free-form — type your own too).
 const CATEGORIES = [
@@ -45,6 +75,8 @@ export default function CustomPatterns() {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [test, setTest] = useState({ sample: "", result: null });
+  const [showGen, setShowGen] = useState(false); // inline regex generator panel
+  const [genSample, setGenSample] = useState("");
 
   useEffect(() => { const t = setTimeout(() => setDebouncedQ(query), 300); return () => clearTimeout(t); }, [query]);
   const filterKey = JSON.stringify([filters, debouncedQ, pageSize]);
@@ -69,11 +101,16 @@ export default function CustomPatterns() {
   const loadStats = useCallback(() => api.get("/custom-patterns/stats").then(setStats).catch(() => setStats(null)), []);
   useEffect(() => { loadStats(); }, [loadStats]);
 
-  const openCreate = () => { setEditing(null); setForm(blank); setError(""); setErrors({}); setTest({ sample: "", result: null }); setOpen(true); };
+  const openCreate = () => { setEditing(null); setForm(blank); setError(""); setErrors({}); setTest({ sample: "", result: null }); setShowGen(false); setGenSample(""); setOpen(true); };
   const openEdit = (p) => {
     setEditing(p);
     setForm({ ...blank, ...p, exclusions: (p.exclusions || []).join("\n") });
-    setError(""); setErrors({}); setTest({ sample: "", result: null }); setOpen(true);
+    setError(""); setErrors({}); setTest({ sample: "", result: null }); setShowGen(false); setGenSample(""); setOpen(true);
+  };
+  // Set the pattern from a preset / generated value and clear any pattern error.
+  const setPattern = (rx) => {
+    setForm((f) => ({ ...f, pattern: rx, matchType: "regex" }));
+    if (errors.pattern) setErrors((e) => ({ ...e, pattern: undefined }));
   };
 
   const payload = () => ({
@@ -271,7 +308,16 @@ export default function CustomPatterns() {
             </p>
           </Field>
 
-          <Field label={form.matchType === "regex" ? "Regular expression" : "Keyword / value to match"} required error={errors.pattern}>
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="label !mb-0">{form.matchType === "regex" ? "Regular expression" : "Keyword / value to match"}<RequiredMark /></label>
+              {form.matchType === "regex" && (
+                <button type="button" onClick={() => setShowGen((s) => !s)}
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg px-3 py-1.5 border transition ${showGen ? "bg-brand text-white border-brand shadow-sm shadow-brand/20" : "bg-brand/10 text-brand border-brand/30 hover:bg-brand/20"}`}>
+                  <Icon name="braces" className="w-3.5 h-3.5" /> {showGen ? "Hide generator" : "Generate"}
+                </button>
+              )}
+            </div>
             {form.multiline ? (
               <textarea className={`${inputCls(errors.pattern)} font-mono text-xs`} rows={4} value={form.pattern} onChange={(e) => { setForm({ ...form, pattern: e.target.value }); if (errors.pattern) setErrors({ ...errors, pattern: undefined }); }}
                 placeholder={form.matchType === "regex" ? "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----" : "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"} />
@@ -279,7 +325,31 @@ export default function CustomPatterns() {
               <input className={`${inputCls(errors.pattern)} font-mono`} value={form.pattern} onChange={(e) => { setForm({ ...form, pattern: e.target.value }); if (errors.pattern) setErrors({ ...errors, pattern: undefined }); }}
                 placeholder={form.matchType === "regex" ? "AKIA[0-9A-Z]{16}" : "api.internal.acme.com"} />
             )}
-          </Field>
+            {errors.pattern && <p className="text-danger text-[11px] mt-1.5">{errors.pattern}</p>}
+
+            {/* inline regex generator — presets + build-from-sample (regex mode only) */}
+            {form.matchType === "regex" && showGen && (
+              <div className="mt-2 rounded-lg border border-dashed border-line2 bg-surface2/40 p-3 space-y-3">
+                <div>
+                  <p className="text-[10px] uppercase tracking-wide text-muted font-semibold mb-1.5">Quick presets</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(REGEX_PRESETS).map(([name, rx]) => (
+                      <button key={name} type="button" onClick={() => setPattern(rx)}
+                        className="text-[11px] px-2.5 py-1 rounded-full border border-line text-dim hover:text-brand hover:border-brand transition">{name}</button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-wide text-muted font-semibold mb-1.5">Build from a sample value</p>
+                  <div className="flex gap-2">
+                    <input className="input font-mono text-xs" value={genSample} onChange={(e) => setGenSample(e.target.value)} placeholder="Paste an example, e.g. AKIA1B2C3D4E5F6G7H8I" />
+                    <button type="button" className="btn-ghost !py-1.5 !px-3 text-xs whitespace-nowrap" disabled={!genSample.trim()} onClick={() => setPattern(inferRegex(genSample.trim()))}>Generate</button>
+                  </div>
+                  <p className="text-[11px] text-muted mt-1.5">Infers a pattern from the example — then test it below.</p>
+                </div>
+              </div>
+            )}
+          </div>
 
           <label className="flex items-center gap-2 text-sm text-dim">
             <input type="checkbox" className="accent-[rgb(var(--c-accent))]" checked={form.caseSensitive} onChange={(e) => setForm({ ...form, caseSensitive: e.target.checked })} />

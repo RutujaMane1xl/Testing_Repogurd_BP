@@ -17,6 +17,11 @@ const STATUS = ["active", "archived"];
 const PAGE_SIZES = [9, 18, 30, 60];
 const blank = { name: "", description: "", environment: "development", members: [] };
 
+// Avatar helpers for the assigned-members stack on each card.
+const AV_COLORS = ["#6f63d6", "#1d9e75", "#d4537e", "#378add", "#ba7517", "#534ab7", "#0f6e56"];
+const initialsOf = (n = "?") => { const p = String(n).trim().split(/\s+/); return ((p[0]?.[0] || "") + (p[1]?.[0] || "")).toUpperCase() || "?"; };
+const avColor = (key = "") => AV_COLORS[[...String(key)].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_COLORS.length];
+
 export default function Projects() {
   const { can, user } = useAuth();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
@@ -81,7 +86,7 @@ export default function Projects() {
   const openEdit = (p) => {
     setEditingId(p._id);
     setFormOrg(String(p.organization?._id || p.organization || ""));
-    setForm({ name: p.name, description: p.description || "", environment: p.environment, members: (p.members || []).map(String) });
+    setForm({ name: p.name, description: p.description || "", environment: p.environment, members: (p.members || []).map((m) => String(m?._id || m)) });
     setError(""); setErrors({}); setOpen(true);
   };
   const save = async () => {
@@ -176,6 +181,32 @@ export default function Projects() {
               </div>
               <p className="text-sm text-dim mt-3 min-h-[40px] line-clamp-2">{p.description || "No description"}</p>
               {showOrg && <div className="mt-2"><OrgTag organization={p.organization} /></div>}
+              <div className="flex items-center gap-2 mt-3">
+                <span className="text-[11px] text-muted">Assigned</span>
+                {(() => {
+                  const ms = (p.members || []).filter((m) => m && (m.name || m.email));
+                  if (ms.length === 0) return <span className="text-[11px] text-muted/80">Owners &amp; admins only</span>;
+                  const shown = ms.slice(0, 4);
+                  const extra = ms.length - shown.length;
+                  return (
+                    <div className="flex">
+                      {shown.map((m, i) => (
+                        <span key={m._id || i} title={m.name || m.email}
+                          className="w-7 h-7 rounded-full grid place-items-center text-[10px] font-semibold text-white ring-2 ring-surface"
+                          style={{ background: avColor(m._id || m.email || m.name), marginLeft: i ? -8 : 0 }}>
+                          {initialsOf(m.name || m.email)}
+                        </span>
+                      ))}
+                      {extra > 0 && (
+                        <span title={ms.slice(4).map((m) => m.name || m.email).join(", ")}
+                          className="w-7 h-7 rounded-full grid place-items-center text-[10px] font-semibold text-dim bg-surface2 ring-2 ring-surface" style={{ marginLeft: -8 }}>
+                          +{extra}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
               <div className="flex items-center justify-between mt-4 pt-3 border-t border-line text-xs">
                 <Link to={`/projects/${p._id}`} className="inline-flex items-center gap-1.5 text-dim hover:text-ink">
                   <Icon name="repo" className="w-3.5 h-3.5" /> {p.repositoryCount} repositories

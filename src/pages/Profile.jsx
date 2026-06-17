@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
+import { useGuides } from "../guides.jsx";
 import { useTheme } from "../theme.jsx";
 import { PageHeader, Card, Badge, Field, Select, Spinner, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
@@ -29,6 +30,7 @@ function SectionTitle({ icon, children }) {
 export default function Profile() {
   const { user, organizations, activeOrg, updateUser, logout } = useAuth();
   const { prefs, set, toggleTheme, accents } = useTheme();
+  const guides = useGuides();
   const toast = useToast();
   const navigate = useNavigate();
 
@@ -165,6 +167,16 @@ export default function Profile() {
               </div>
             </div>
             <p className="text-[11px] text-muted">Preferences are saved to this browser.</p>
+
+            <div className="pt-3 mt-1 border-t border-line flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-ink">Reset guides</p>
+                <p className="text-[11px] text-muted mt-0.5">Show every "How it works" guide again and restore any you've hidden or collapsed.</p>
+              </div>
+              <button className="btn-ghost !py-1.5 !px-3 text-xs shrink-0" onClick={async () => { await guides?.reset(); toast.success("Guides reset", "All How-it-works guides are visible again."); }}>
+                <Icon name="refresh" className="w-3.5 h-3.5" /> Reset guides
+              </button>
+            </div>
           </div>
         </Card>
 

@@ -7,6 +7,7 @@ import ThemeMenu from "./ThemeMenu.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import NotificationCenter from "./NotificationCenter.jsx";
 import OrgSwitcher from "./OrgSwitcher.jsx";
+import { GuideProvider } from "../guides.jsx";
 import { api } from "../api.js";
 
 const NAV = [
@@ -90,6 +91,7 @@ export default function Layout() {
   const labelHide = collapsed ? "lg:hidden" : "";
 
   return (
+    <GuideProvider>
     <div className="h-full flex bg-bg">
       {/* mobile backdrop */}
       {mobileOpen && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setMobileOpen(false)} />}
@@ -234,5 +236,6 @@ export default function Layout() {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <NotificationCenter open={notifOpen} onClose={() => setNotifOpen(false)} onChanged={loadUnread} />
     </div>
+    </GuideProvider>
   );
 }

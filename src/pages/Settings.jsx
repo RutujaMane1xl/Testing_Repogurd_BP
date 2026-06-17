@@ -5,6 +5,7 @@ import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, ErrorText, useT
 import { Icon } from "../components/icons.jsx";
 import EmailChips, { isEmail } from "../components/EmailChips.jsx";
 import FlushPanel from "../components/FlushPanel.jsx";
+import { useGuides } from "../guides.jsx";
 
 const ENCRYPTION = [
   { value: "tls", label: "TLS (STARTTLS)" },
@@ -243,7 +244,7 @@ function RecipientsTab() {
 export default function Settings() {
   const { user } = useAuth();
   // The whole Settings area is platform configuration — super admins only.
-  const tabs = [["smtp", "SMTP"], ["templates", "Email Templates"], ["recipients", "Recipients"], ["data", "Data Management"]];
+  const tabs = [["smtp", "SMTP"], ["templates", "Email Templates"], ["recipients", "Recipients"], ["data", "Data Management"], ["preferences", "Preferences"]];
   const [tab, setTab] = useState("smtp");
 
   if (!user?.isSuperAdmin) {
@@ -270,6 +271,29 @@ export default function Settings() {
       {tab === "templates" && <TemplatesTab />}
       {tab === "recipients" && <RecipientsTab />}
       {tab === "data" && <FlushPanel />}
+      {tab === "preferences" && <PreferencesTab />}
     </div>
+  );
+}
+
+/* ---------------- Preferences (guides) ---------------- */
+function PreferencesTab() {
+  const guides = useGuides();
+  const toast = useToast();
+  return (
+    <Card className="max-w-2xl">
+      <h3 className="font-semibold text-ink">Guides</h3>
+      <p className="text-xs text-muted mt-1 mb-4">Control the "How it works" guide cards shown across the app.</p>
+      <div className="flex items-center justify-between gap-3 pt-4 border-t border-line">
+        <div>
+          <p className="text-sm font-medium text-ink">Reset Guides</p>
+          <p className="text-[11px] text-muted mt-0.5">Restore every hidden or collapsed guide and show all "How it works" cards again.</p>
+        </div>
+        <button className="btn-ghost !py-1.5 !px-3 text-xs shrink-0"
+          onClick={async () => { await guides?.reset(); toast.success("Guides reset", "All How-it-works guides are visible again."); }}>
+          <Icon name="refresh" className="w-3.5 h-3.5" /> Reset Guides
+        </button>
+      </div>
+    </Card>
   );
 }

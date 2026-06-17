@@ -1,17 +1,22 @@
 import { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons.jsx";
+import { HowItWorks } from "../guides.jsx";
 
 /* ---------------- Page header ---------------- */
 export function PageHeader({ title, subtitle, actions }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
-      <div>
-        <h1 className="text-[22px] font-bold text-ink tracking-tight">{title}</h1>
-        {subtitle && <p className="text-dim mt-1 text-sm">{subtitle}</p>}
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
+        <div>
+          <h1 className="text-[22px] font-bold text-ink tracking-tight">{title}</h1>
+          {subtitle && <p className="text-dim mt-1 text-sm">{subtitle}</p>}
+        </div>
+        {actions && <div className="flex gap-2 shrink-0">{actions}</div>}
       </div>
-      {actions && <div className="flex gap-2 shrink-0">{actions}</div>}
-    </div>
+      {/* Per-page "How it works" guide renders directly under the heading. */}
+      <HowItWorks />
+    </>
   );
 }
 
