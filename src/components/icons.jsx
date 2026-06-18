@@ -48,6 +48,9 @@ const PATHS = {
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>,
   braces: <><path d="M8 4c-2 0-2 2-2 4s0 3-2 4c2 1 2 2 2 4s0 4 2 4M16 4c2 0 2 2 2 4s0 3 2 4c-2 1-2 2-2 4s0 4-2 4" /></>,
   sortArrows: <><path d="M8 9l4-4 4 4M8 15l4 4 4-4" /></>,
+  lifebuoy: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /><path d="M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9" /></>,
+  route: <><circle cx="6" cy="19" r="2" /><circle cx="18" cy="5" r="2" /><path d="M8 19h6a4 4 0 0 0 4-4V9M6 17V9a4 4 0 0 1 4-4h6" /></>,
+  send: <><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" /></>,
 };
 
 export function Icon({ name, className = "w-5 h-5" }) {

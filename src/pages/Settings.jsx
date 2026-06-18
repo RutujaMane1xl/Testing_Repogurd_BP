@@ -41,6 +41,12 @@ function SmtpTab() {
   if (!cfg) return <Spinner />;
 
   const save = async () => {
+    // Client-side checks mirror the backend (smtp.routes.js): host required, port
+    // 1–65535, senderEmail must be a valid address when provided.
+    if (!String(cfg.host || "").trim()) return setMsg({ ok: false, text: "SMTP host is required." });
+    const port = Number(cfg.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return setMsg({ ok: false, text: "Port must be a number between 1 and 65535." });
+    if (cfg.senderEmail && !isEmail(cfg.senderEmail)) return setMsg({ ok: false, text: "Enter a valid sender email address." });
     setSaving(true); setMsg(null);
     try { const updated = await api.put("/smtp", cfg); setCfg({ ...updated, password: "" }); setMsg({ ok: true, text: "Settings saved." }); }
     catch (e) { setMsg({ ok: false, text: e.message }); } finally { setSaving(false); }

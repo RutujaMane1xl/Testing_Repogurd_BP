@@ -7,6 +7,7 @@ import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import { orgColumn, useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
+import { isEmail } from "../components/EmailChips.jsx";
 
 const STATUS = ["active", "invited", "disabled"];
 const STATUS_TONE = { active: "green", invited: "yellow", disabled: "slate" };
@@ -68,6 +69,7 @@ export default function Members() {
       email: "Email address",
       ...(allView ? { organization: "Organization" } : {}),
     });
+    if (form.email && !isEmail(form.email)) errs.email = "Enter a valid email address.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setError("");

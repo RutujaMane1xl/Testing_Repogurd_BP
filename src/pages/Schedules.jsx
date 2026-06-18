@@ -61,6 +61,14 @@ export default function Schedules() {
 
   const create = async () => {
     const errs = validateRequired(form, { name: "Schedule name", repository: "Repository" });
+    // Frequency-specific config validation, mirroring the backend validateScheduleConfig().
+    const timeOk = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t ?? "").trim());
+    if (["daily", "weekly", "monthly"].includes(form.frequency)) {
+      if (!form.times?.length || !form.times.every(timeOk)) errs.times = "Enter a valid time as HH:mm (00:00–23:59).";
+    }
+    if (form.frequency === "custom" && !String(form.cronExpression ?? "").trim()) {
+      errs.cronExpression = "A cron expression is required for custom schedules.";
+    }
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setError("");
@@ -160,13 +168,13 @@ export default function Schedules() {
             <Field label="Every X hours"><input type="number" min="1" max="23" className="input" value={form.everyHours} onChange={(e) => setForm({ ...form, everyHours: +e.target.value })} placeholder="6" /></Field>
           )}
           {["daily", "weekly", "monthly"].includes(form.frequency) && (
-            <Field label="Time (HH:mm)"><input className="input" value={form.times[0]} onChange={(e) => setForm({ ...form, times: [e.target.value] })} placeholder="02:00" /></Field>
+            <Field label="Time (HH:mm)" error={errors.times}><input className={inputCls(errors.times)} value={form.times[0]} onChange={(e) => { setForm({ ...form, times: [e.target.value] }); if (errors.times) setErrors({ ...errors, times: undefined }); }} placeholder="02:00" /></Field>
           )}
           {form.frequency === "monthly" && (
             <Field label="Day of month"><input type="number" min="1" max="31" className="input" value={form.dayOfMonth} onChange={(e) => setForm({ ...form, dayOfMonth: +e.target.value })} placeholder="1" /></Field>
           )}
           {form.frequency === "custom" && (
-            <Field label="Cron expression"><input className="input font-mono" value={form.cronExpression} onChange={(e) => setForm({ ...form, cronExpression: e.target.value })} placeholder="0 0 * * *" /></Field>
+            <Field label="Cron expression" error={errors.cronExpression}><input className={inputCls(errors.cronExpression) + " font-mono"} value={form.cronExpression} onChange={(e) => { setForm({ ...form, cronExpression: e.target.value }); if (errors.cronExpression) setErrors({ ...errors, cronExpression: undefined }); }} placeholder="0 0 * * *" /></Field>
           )}
 
           <Field label="Timezone"><Select value={form.timezone} onChange={(v) => setForm({ ...form, timezone: v })} options={TIMEZONES} /></Field>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { PageHeader, Badge, Modal, Field, Select, Spinner, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
+import { isEmail } from "../components/EmailChips.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
@@ -36,6 +37,8 @@ export default function Users() {
       name: "Full name", email: "Email", password: "Temporary password",
       ...(form.isSuperAdmin ? {} : { role: "Role" }),
     });
+    if (form.email && !isEmail(form.email)) errs.email = "Enter a valid email address.";
+    if (form.password && form.password.length < 8) errs.password = "Password must be at least 8 characters.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setError("");

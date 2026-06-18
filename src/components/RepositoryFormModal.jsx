@@ -4,6 +4,13 @@ import { Modal, Field, Select, Segmented, Spinner, ErrorText, validateRequired, 
 import { Icon } from "./icons.jsx";
 import CategoryPicker from "./CategoryPicker.jsx";
 
+// Mirrors the backend isRepoUrl() check (utils/validate.js): https(s), ssh:// or git@host:path.
+const isRepoUrl = (v) => {
+  const s = String(v ?? "").trim();
+  if (!s) return false;
+  return /^https?:\/\/[^\s]+\.[^\s]+/i.test(s) || /^ssh:\/\/[^\s]+/i.test(s) || /^git@[^\s:]+:[^\s]+/i.test(s);
+};
+
 const PROVIDERS = [
   { value: "github", label: "GitHub" },
   { value: "gitlab", label: "GitLab" },
@@ -45,6 +52,7 @@ export default function RepositoryFormModal({ open, onClose, onSaved, projects =
       url: "Repository URL",
       ...(isPrivate && !editing ? { accessToken: "Access token" } : {}),
     });
+    if (form.url && !isRepoUrl(form.url)) errs.url = "Enter a valid repository URL (https://, ssh:// or git@host:path).";
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setError("");

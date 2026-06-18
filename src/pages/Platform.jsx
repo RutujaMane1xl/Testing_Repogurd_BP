@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { PageHeader, Card, Badge, Stat, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
+import { isEmail } from "../components/EmailChips.jsx";
 import { relativeTime } from "../utils/relativeTime.js";
 
 const STATUS_TONE = { active: "green", suspended: "red" };
@@ -69,6 +70,7 @@ export default function Platform() {
 
   const create = async () => {
     const errs = validateRequired(form, { name: "Organization name", ownerEmail: "Owner / Admin email" });
+    if (form.ownerEmail && !isEmail(form.ownerEmail)) errs.ownerEmail = "Enter a valid email address.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setError("");

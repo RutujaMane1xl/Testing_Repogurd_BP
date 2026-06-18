@@ -8,6 +8,7 @@ import CommandPalette from "./CommandPalette.jsx";
 import NotificationCenter from "./NotificationCenter.jsx";
 import OrgSwitcher from "./OrgSwitcher.jsx";
 import { GuideProvider } from "../guides.jsx";
+import { useVisitorTracker } from "../utils/visitorTracker.js";
 import { api } from "../api.js";
 
 const NAV = [
@@ -21,6 +22,7 @@ const NAV = [
     { to: "/schedules", label: "Schedules", icon: "schedule", perm: "view:schedules" },
     { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports" },
     { to: "/bugs", label: "Bugs", icon: "bug", perm: "view:bugs" },
+    { to: "/support", label: "Support Tickets", icon: "lifebuoy", perm: "view:support" },
   ]},
   { group: "Organization", items: [
     { to: "/members", label: "Organization Members", icon: "users", perm: "view:members" },
@@ -33,6 +35,7 @@ const NAV = [
   { group: "Platform", superOnly: true, items: [
     { to: "/platform", label: "All Organizations", icon: "globe" },
     { to: "/users", label: "System Users", icon: "users" },
+    { to: "/visitor-logs", label: "Visitor Logs", icon: "route" },
     { to: "/settings", label: "Settings", icon: "settings" },
     { to: "/audit", label: "Audit Log", icon: "activity" },
   ]},
@@ -47,7 +50,8 @@ const CRUMB = {
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/platform": "All Organizations", "/email-logs": "Email Logs",
-  "/profile": "My Profile", "/email-preferences": "Email Preferences",
+  "/profile": "My Profile", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
+  "/visitor-logs": "Visitor Logs",
 };
 
 export default function Layout() {
@@ -65,6 +69,9 @@ export default function Layout() {
   const [unread, setUnread] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+
+  // Record a page view on every authenticated navigation (fire-and-forget).
+  useVisitorTracker();
 
   useEffect(() => { localStorage.setItem("awt_sidebar", collapsed ? "1" : "0"); }, [collapsed]);
   // close the mobile drawer whenever the route changes

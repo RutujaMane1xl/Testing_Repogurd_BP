@@ -120,6 +120,11 @@ export default function CustomPatterns() {
 
   const save = async () => {
     const errs = validateRequired(form, { name: "Rule name", category: "Category", pattern: form.matchType === "regex" ? "Regular expression" : "Keyword / value to match" });
+    // For regex rules, make sure the pattern actually compiles before saving.
+    if (form.matchType === "regex" && form.pattern && !errs.pattern) {
+      try { new RegExp(form.pattern); }
+      catch (e) { errs.pattern = `Invalid regular expression: ${e.message}`; }
+    }
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setError("");
