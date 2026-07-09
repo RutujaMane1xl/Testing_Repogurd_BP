@@ -7,37 +7,46 @@ import ThemeMenu from "./ThemeMenu.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import NotificationCenter from "./NotificationCenter.jsx";
 import OrgSwitcher from "./OrgSwitcher.jsx";
+import ProductTour from "./ProductTour.jsx";
+import { TOUR_STEPS } from "../tour/tourSteps.js";
 import { GuideProvider } from "../guides.jsx";
 import { useVisitorTracker } from "../utils/visitorTracker.js";
 import { api } from "../api.js";
 
+// Grouped, permission-aware navigation. A group renders only if the user can see
+// at least one of its items; items marked superOnly show only for super admins.
 const NAV = [
   { group: "Overview", items: [
-    { to: "/", label: "Dashboard", icon: "dashboard", perm: "view:dashboard", end: true },
+    { to: "/", label: "Dashboard", icon: "dashboard", perm: "view:dashboard", end: true, tour: "dashboard" },
     { to: "/reports", label: "Reports", icon: "reports", perm: "view:reports" },
   ]},
   { group: "Workspace", items: [
-    { to: "/projects", label: "Projects", icon: "projects", perm: "view:projects" },
-    { to: "/repositories", label: "Repositories", icon: "repo", perm: "view:repositories" },
-    { to: "/schedules", label: "Schedules", icon: "schedule", perm: "view:schedules" },
-    { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports" },
-    { to: "/bugs", label: "Bugs", icon: "bug", perm: "view:bugs" },
-    { to: "/support", label: "Support Tickets", icon: "lifebuoy", perm: "view:support" },
+    { to: "/projects", label: "Projects", icon: "projects", perm: "view:projects", tour: "projects" },
+    { to: "/repositories", label: "Repositories", icon: "repo", perm: "view:repositories", tour: "repositories" },
+    { to: "/schedules", label: "Schedules", icon: "schedule", perm: "view:schedules", tour: "schedules" },
+    { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports", tour: "scans" },
+    { to: "/bugs", label: "Bugs", icon: "bug", perm: "view:bugs", tour: "bugs" },
+  ]},
+  { group: "Security", items: [
+    { to: "/ip-security", label: "IP Security", icon: "lock", perm: "view:security" },
+    { to: "/custom-patterns", label: "Custom Patterns", icon: "braces", perm: "manage:patterns" },
+    { to: "/roles", label: "Roles & Permissions", icon: "shield", perm: "manage:roles" },
+    { to: "/visitor-logs", label: "Visitor Logs", icon: "route", superOnly: true },
+    { to: "/audit", label: "Audit Log", icon: "activity", superOnly: true },
   ]},
   { group: "Organization", items: [
     { to: "/members", label: "Organization Members", icon: "users", perm: "view:members" },
-    { to: "/roles", label: "Roles & Permissions", icon: "shield", perm: "manage:roles" },
-    { to: "/custom-patterns", label: "Custom Patterns", icon: "braces", perm: "manage:patterns" },
     { to: "/organization", label: "Plan & Billing", icon: "reports", perm: "view:billing" },
+  ]},
+  { group: "Communication", items: [
+    { to: "/support", label: "Support Tickets", icon: "lifebuoy", perm: "view:support", tour: "support" },
     { to: "/email-logs", label: "Email Logs", icon: "mail", perm: "manage:organization" },
     { to: "/email-preferences", label: "Email Preferences", icon: "bell", perm: "manage:organization" },
   ]},
   { group: "Platform", superOnly: true, items: [
     { to: "/platform", label: "All Organizations", icon: "globe" },
     { to: "/users", label: "System Users", icon: "users" },
-    { to: "/visitor-logs", label: "Visitor Logs", icon: "route" },
     { to: "/settings", label: "Settings", icon: "settings" },
-    { to: "/audit", label: "Audit Log", icon: "activity" },
   ]},
   { group: "Account", items: [
     { to: "/profile", label: "My Profile", icon: "user" }, // no perm — everyone
@@ -51,7 +60,7 @@ const CRUMB = {
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
-  "/visitor-logs": "Visitor Logs",
+  "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security",
 };
 
 export default function Layout() {
@@ -65,13 +74,36 @@ export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("awt_sidebar") === "1");
+  // Which nav groups are collapsed (persisted per user).
+  const [collapsedGroups, setCollapsedGroups] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem("awt_navgroups") || "[]")); } catch { return new Set(); }
+  });
+  const toggleGroup = (g) => setCollapsedGroups((prev) => {
+    const next = new Set(prev);
+    next.has(g) ? next.delete(g) : next.add(g);
+    localStorage.setItem("awt_navgroups", JSON.stringify([...next]));
+    return next;
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   // Record a page view on every authenticated navigation (fire-and-forget).
   useVisitorTracker();
+
+  // Auto-start the product tour once for new users (per-user "seen" flag).
+  useEffect(() => {
+    let timer;
+    api.get("/guide-preferences")
+      .then((p) => { if (!p?.tourSeen) timer = setTimeout(() => setTourOpen(true), 600); })
+      .catch(() => {});
+    return () => clearTimeout(timer);
+  }, []);
+
+  const startTour = () => setTourOpen(true);
+  const closeTour = () => { setTourOpen(false); api.post("/guide-preferences/tour-seen").catch(() => {}); };
 
   useEffect(() => { localStorage.setItem("awt_sidebar", collapsed ? "1" : "0"); }, [collapsed]);
   // close the mobile drawer whenever the route changes
@@ -127,11 +159,18 @@ export default function Layout() {
               (i) => (!i.superOnly || effectiveSuper) && (!i.perm || can(i.perm))
             );
             if (!items.length) return null;
+            // Collapsing applies only when labels are visible (not in the icon rail).
+            const groupCollapsed = collapsedGroups.has(section.group);
+            const showItems = collapsed || !groupCollapsed;
             return (
               <div key={section.group}>
-                <p className={`px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted ${labelHide}`}>{section.group}</p>
-                {items.map((item) => (
-                  <NavLink key={item.to} to={item.to} end={item.end} title={item.label}
+                <button type="button" onClick={() => toggleGroup(section.group)}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted hover:text-dim transition">
+                  <span className={labelHide}>{section.group}</span>
+                  {!collapsed && <Icon name="chevronDown" className={`w-3 h-3 shrink-0 transition-transform ${groupCollapsed ? "-rotate-90" : ""}`} />}
+                </button>
+                {showItems && items.map((item) => (
+                  <NavLink key={item.to} to={item.to} end={item.end} title={item.label} data-tour={item.tour}
                     className={({ isActive }) =>
                       `group relative flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm font-medium mb-0.5 transition ${
                         isActive ? "bg-brand/15 text-ink" : "text-dim hover:text-ink hover:bg-surface2"}`}>
@@ -217,6 +256,9 @@ export default function Layout() {
             <MenuItem onClick={() => navigate("/profile")}>
               <Icon name="user" className="w-4 h-4" /> My Profile
             </MenuItem>
+            <MenuItem onClick={() => { navigate("/"); startTour(); }}>
+              <Icon name="route" className="w-4 h-4" /> Take the tour
+            </MenuItem>
             <MenuItem onClick={async () => { await logout(); navigate("/login"); }}>
               <Icon name="logout" className="w-4 h-4" /> Sign out
             </MenuItem>
@@ -242,6 +284,7 @@ export default function Layout() {
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <NotificationCenter open={notifOpen} onClose={() => setNotifOpen(false)} onChanged={loadUnread} />
+      <ProductTour open={tourOpen} steps={TOUR_STEPS} onClose={closeTour} />
     </div>
     </GuideProvider>
   );

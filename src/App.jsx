@@ -29,6 +29,7 @@ import EmailLogs from "./pages/EmailLogs.jsx";
 import EmailPreferences from "./pages/EmailPreferences.jsx";
 import Support from "./pages/Support.jsx";
 import VisitorLogs from "./pages/VisitorLogs.jsx";
+import IpSecurity from "./pages/IpSecurity.jsx";
 
 export default function App() {
   return (
@@ -67,6 +68,7 @@ export default function App() {
         <Route path="/email-preferences" element={<EmailPreferences />} />
         <Route path="/support" element={<Support />} />
         <Route path="/visitor-logs" element={<VisitorLogs />} />
+        <Route path="/ip-security" element={<IpSecurity />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

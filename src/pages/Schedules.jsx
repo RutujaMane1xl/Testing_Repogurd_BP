@@ -5,6 +5,7 @@ import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, Err
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
+import RepoSelect from "../components/RepoSelect.jsx";
 import CategoryPicker from "../components/CategoryPicker.jsx";
 import { orgColumn, useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 
@@ -159,8 +160,8 @@ export default function Schedules() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Schedule name" required error={errors.name}><input className={inputCls(errors.name)} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="e.g. Nightly security scan" /></Field>
           <Field label="Repository" required error={errors.repository}>
-            <Select value={form.repository} invalid={!!errors.repository} onChange={(v) => { setForm({ ...form, repository: v }); if (errors.repository) setErrors({ ...errors, repository: undefined }); }}
-              options={[{ value: "", label: "Select…" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
+            <RepoSelect value={form.repository} repos={repos} invalid={!!errors.repository}
+              onChange={(v) => { setForm({ ...form, repository: v }); if (errors.repository) setErrors({ ...errors, repository: undefined }); }} />
           </Field>
           <Field label="Frequency"><Select value={form.frequency} onChange={(v) => setForm({ ...form, frequency: v })} options={FREQUENCIES} /></Field>
 
