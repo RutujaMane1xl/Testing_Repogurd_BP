@@ -6,11 +6,12 @@ const COLORS = ["#6366f1", "#0d9488", "#db2777", "#d97706", "#2563eb", "#16a34a"
 const color = (n = "") => COLORS[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 const mono = (n = "?") => (n.trim()[0] || "?").toUpperCase();
 
-// Impersonation control — shown ONLY to super admins. Org users/admins never see
-// an org switcher (they're locked to their own org). The super admin picks an org
-// to "enter" as read-only, or returns to the Super Admin panel (view-all).
+// Organization control. Super admins get the impersonation switcher (enter an org
+// read-only / return to the Super Admin panel). Members who belong to MORE THAN ONE
+// organization get a real org switcher so they can move between their orgs (each org
+// has its own role/permissions). Members with a single org see nothing (locked to it).
 export default function OrgSwitcher({ collapsed }) {
-  const { user, organizations, isImpersonating, impersonatedOrg, startImpersonation, stopImpersonation } = useAuth();
+  const { user, organizations, activeOrg, switchOrg, isImpersonating, impersonatedOrg, startImpersonation, stopImpersonation } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -20,7 +21,42 @@ export default function OrgSwitcher({ collapsed }) {
     return () => document.removeEventListener("mousedown", h);
   }, []);
 
-  if (!user?.isSuperAdmin) return null; // only super admins get the switcher
+  // --- Member with multiple organizations: a plain org switcher. ---
+  if (!user?.isSuperAdmin) {
+    if ((organizations?.length || 0) < 2) return null; // single-org member → locked, no switcher
+    const active = organizations.find((o) => String(o._id) === String(activeOrg)) || organizations[0];
+    return (
+      <div ref={ref} className="px-3 py-2.5 border-b border-line relative">
+        <button onClick={() => setOpen((o) => !o)}
+          className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-semibold transition border bg-surface2 border-line hover:border-line2">
+          <span className="w-6 h-6 rounded-md grid place-items-center text-white text-[11px] font-bold shrink-0" style={{ background: color(active?.name || "?") }}>{mono(active?.name)}</span>
+          <span className={`flex-1 truncate text-left text-ink ${collapsed ? "lg:hidden" : ""}`}>
+            {active?.name || "Organization"}
+            <span className="block text-[10px] font-medium text-muted -mt-0.5">{active?.isOwner ? "Owner" : active?.role || "Member"}</span>
+          </span>
+          <Icon name="chevronDown" className={`w-3.5 h-3.5 text-muted ${collapsed ? "lg:hidden" : ""}`} />
+        </button>
+        {open && (
+          <div className="absolute left-3 right-3 mt-1 z-[60] bg-surface border border-line2 rounded-xl shadow-xl p-1.5 max-h-[340px] overflow-auto">
+            <p className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">Your organizations</p>
+            {organizations.map((o) => {
+              const on = String(o._id) === String(active?._id);
+              return (
+                <button key={o._id} onClick={() => { setOpen(false); if (!on) switchOrg(o._id); }}
+                  className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-sm hover:bg-surface2 ${on ? "bg-brand/10" : ""}`}>
+                  <span className="w-6 h-6 rounded-md grid place-items-center text-white text-[11px] font-bold shrink-0" style={{ background: color(o.name) }}>{mono(o.name)}</span>
+                  <span className="flex-1 truncate text-left text-ink">{o.name}
+                    <span className="block text-[10px] font-medium text-muted -mt-0.5">{o.isOwner ? "Owner" : o.role || "Member"}</span>
+                  </span>
+                  {on && <Icon name="check" className="w-4 h-4 text-brand shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const label = isImpersonating ? impersonatedOrg?.name || "Organization" : "Super Admin";
 

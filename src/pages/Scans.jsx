@@ -102,6 +102,21 @@ export default function Scans() {
           {s.trigger}
         </span>
       ) },
+    { key: "runBy", header: "Run by", sortable: false, hideable: true,
+      exportValue: (s) => { const r = s.runBy; if (!r || r.role === "system") return "System"; return `${r.name} (${r.role === "owner" ? "Owner" : "Member"})`; },
+      render: (s) => {
+        const r = s.runBy || { name: "System", role: "system" };
+        if (r.role === "system") {
+          return <span className="inline-flex items-center gap-1.5 text-xs text-dim border border-line rounded-full px-2 py-0.5"><Icon name="settings" className="w-3.5 h-3.5 opacity-60" /> System</span>;
+        }
+        return (
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-6 h-6 rounded-full grid place-items-center text-white text-[10px] font-bold shrink-0" style={{ background: monoColor(r.name) }}>{monoChar(r.name)}</span>
+            <span className="text-sm text-ink truncate">{r.name}</span>
+            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${r.role === "owner" ? "bg-brand/12 text-brand" : "bg-surface2 text-dim"}`}>{r.role === "owner" ? "Owner" : "Member"}</span>
+          </div>
+        );
+      } },
     { key: "findingsCount", header: "Findings", sortable: true,
       render: (s) => {
         const n = s.findingsCount || 0;

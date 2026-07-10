@@ -171,6 +171,31 @@ const GUIDES = {
       { t: "Use it to investigate who did what, and when." },
     ],
   },
+  "/team-access": {
+    icon: "users", title: "How Team Access Audit works",
+    bullets: [
+      { t: "On a schedule (and when you press Sync) it reads each connected GitHub repository's collaborators and pending invitations, then compares them to the last snapshot." },
+      { b: "Over threshold", t: "flags any repo with more collaborators than your Collaborator threshold — a larger access surface to review." },
+      { b: "Multiple admins", t: "flags any repo where 2 or more collaborators have Admin access; keep admins to a minimum." },
+      { b: "Inactive collaborators", t: "flags collaborators whose last activity is older than your Inactivity window (only when GitHub reports last activity)." },
+      { b: "Access changes", t: "detects added, removed, permission-changed and invitation accepted/revoked — the first sync only imports the baseline, so it never alerts on everyone at once." },
+      { b: "On a change", t: "always adds an in-app notification; emails the organization owner and writes an audit-log entry only when those flags are on." },
+      { b: "Settings", t: "set the collaborator threshold, inactivity window, and toggle monitor / email / audit.", perm: "manage:security" },
+      { t: "You only ever see your own organization's collaborators — super admins can view all organizations." },
+    ],
+  },
+  "/github-audit": {
+    icon: "eye", title: "How GitHub Admin Audit works",
+    bullets: [
+      { t: "A full inventory of every repository on the connected GitHub account — not just the ones linked into RepoGuard. Each shows its owner, visibility, default branch, collaborators and access levels, tagged Linked or Not linked." },
+      { b: "Sync now", t: "lists every repository the account's token can see, refreshes each snapshot, and (for linked repos) detects added/removed collaborators, permission changes and Private → Public visibility flips. Removed repos are dropped.", perm: "manage:security" },
+      { b: "Not-linked repos", t: "discovered on the account but not added to RepoGuard — their collaborators are fetched live from GitHub when you expand them; link them to store snapshots and get change alerts." },
+      { b: "On a change", t: "adds an in-app notification, emails the organization owner and writes an audit-log entry — reusing the Team Access and Repository Security pipelines." },
+      { b: "Drill down", t: "expand an organization to see its repositories, then expand a repository to see the full collaborator table (name, @username, email, access, invitation status, dates)." },
+      { b: "Server-side", t: "organizations, repositories and collaborators are each paginated on the server, so large accounts load one page at a time." },
+      { t: "Each organization only sees its own connected GitHub account — super admins see every organization." },
+    ],
+  },
 };
 
 /* ---------------- Preference provider ---------------- */

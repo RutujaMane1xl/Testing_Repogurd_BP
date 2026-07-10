@@ -51,6 +51,7 @@ const PATHS = {
   lifebuoy: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /><path d="M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9" /></>,
   route: <><circle cx="6" cy="19" r="2" /><circle cx="18" cy="5" r="2" /><path d="M8 19h6a4 4 0 0 0 4-4V9M6 17V9a4 4 0 0 1 4-4h6" /></>,
   ban: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></>,
+  radar: <><path d="M12 12l6.5-3.5" /><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 1 0 9 9" /><circle cx="12" cy="12" r="1.6" /></>,
   send: <><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" /></>,
 };
 

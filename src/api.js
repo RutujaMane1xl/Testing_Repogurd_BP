@@ -60,6 +60,18 @@ async function request(method, path, body) {
   }
 
   if (!res.ok) {
+    // A 401 on an authenticated request means the session is no longer valid
+    // (token expired, password changed, or the member was disabled/removed).
+    // Clear it and send them to the login screen. Login itself has no token yet,
+    // so its "invalid credentials" 401 is left for the login form to handle.
+    if (res.status === 401 && tokenStore.get()) {
+      tokenStore.clear();
+      orgStore.clear();
+      impersonateStore.clear();
+      if (!window.location.pathname.startsWith("/login")) {
+        window.location.assign("/login");
+      }
+    }
     const message = data?.error || `Request failed (${res.status})`;
     const err = new Error(message);
     err.status = res.status;

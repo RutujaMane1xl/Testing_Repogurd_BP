@@ -92,7 +92,7 @@ export default function Roles() {
                         return (
                           <button key={perm} type="button" onClick={() => togglePerm(perm)}
                             className={`px-2.5 py-1 rounded-md text-xs border ${on ? "bg-brand/20 border-brand text-ink" : "border-line text-dim hover:border-line2"}`}>
-                            {res}
+                            {res.replace(/_/g, " ")}
                           </button>
                         );
                       })}

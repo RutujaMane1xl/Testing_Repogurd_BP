@@ -29,6 +29,9 @@ const NAV = [
   ]},
   { group: "Security", items: [
     { to: "/ip-security", label: "IP Security", icon: "lock", perm: "view:security" },
+    { to: "/repository-security", label: "Repository Security", icon: "radar", perm: "view:security" },
+    { to: "/team-access", label: "Team Access Audit", icon: "users", perm: "view:security" },
+    { to: "/github-audit", label: "GitHub Admin Audit", icon: "eye", superOnly: true },
     { to: "/custom-patterns", label: "Custom Patterns", icon: "braces", perm: "manage:patterns" },
     { to: "/roles", label: "Roles & Permissions", icon: "shield", perm: "manage:roles" },
     { to: "/visitor-logs", label: "Visitor Logs", icon: "route", superOnly: true },
@@ -60,7 +63,7 @@ const CRUMB = {
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
-  "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security",
+  "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit",
 };
 
 export default function Layout() {

@@ -30,6 +30,9 @@ import EmailPreferences from "./pages/EmailPreferences.jsx";
 import Support from "./pages/Support.jsx";
 import VisitorLogs from "./pages/VisitorLogs.jsx";
 import IpSecurity from "./pages/IpSecurity.jsx";
+import RepositorySecurity from "./pages/RepositorySecurity.jsx";
+import TeamAccess from "./pages/TeamAccess.jsx";
+import GithubAudit from "./pages/GithubAudit.jsx";
 
 export default function App() {
   return (
@@ -69,6 +72,9 @@ export default function App() {
         <Route path="/support" element={<Support />} />
         <Route path="/visitor-logs" element={<VisitorLogs />} />
         <Route path="/ip-security" element={<IpSecurity />} />
+        <Route path="/repository-security" element={<RepositorySecurity />} />
+        <Route path="/team-access" element={<TeamAccess />} />
+        <Route path="/github-audit" element={<GithubAudit />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
