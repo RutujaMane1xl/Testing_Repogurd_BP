@@ -49,6 +49,7 @@ const NAV = [
   { group: "Platform", superOnly: true, items: [
     { to: "/platform", label: "All Organizations", icon: "globe" },
     { to: "/users", label: "System Users", icon: "users" },
+    { to: "/maintenance", label: "Maintenance", icon: "pause" },
     { to: "/settings", label: "Settings", icon: "settings" },
   ]},
   { group: "Account", items: [
@@ -63,7 +64,7 @@ const CRUMB = {
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
-  "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit",
+  "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance",
 };
 
 export default function Layout() {

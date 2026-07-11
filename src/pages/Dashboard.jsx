@@ -7,6 +7,7 @@ import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import { useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 import { relativeTime } from "../utils/relativeTime.js";
+import LiveTicker from "../components/LiveTicker.jsx";
 
 const KPIS = [
   { key: "projects", label: "Projects", icon: "projects", fg: "var(--brand)", bg: "rgba(109,74,255,.12)", tone: "up" },
@@ -221,6 +222,9 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* LIVE ticker — org-scoped, auto-scrolling, polled every 15s */}
+      <LiveTicker orgParam={orgParam} />
 
       {/* HERO */}
       <div className="hero rv" style={{ animationDelay: ".08s" }}>

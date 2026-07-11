@@ -42,6 +42,7 @@ export default function Schedules() {
   const [filters, setFilters] = useState({ status: "", frequency: "", repository: "" });
   const [reloadKey, setReloadKey] = useState(0);
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null); // null = create, id = edit
   const [form, setForm] = useState(empty);
   const [error, setError] = useState("");
   const [errors, setErrors] = useState({});
@@ -60,7 +61,28 @@ export default function Schedules() {
   );
   const reload = () => setReloadKey((k) => k + 1);
 
-  const create = async () => {
+  // Open the modal in create mode.
+  const openCreate = () => { setForm(empty); setEditingId(null); setError(""); setErrors({}); setOpen(true); };
+  // Open the modal pre-filled from an existing schedule (edit mode). Repository is
+  // populated as an object in the list — map it back to its id for the form.
+  const openEdit = (s) => {
+    setForm({
+      name: s.name || "",
+      repository: s.repository?._id || s.repository || "",
+      scanType: s.scanType || "full",
+      frequency: s.frequency || "daily",
+      scanCategories: Array.isArray(s.scanCategories) ? s.scanCategories : empty.scanCategories,
+      everyHours: s.everyHours ?? empty.everyHours,
+      times: Array.isArray(s.times) && s.times.length ? s.times : empty.times,
+      weekdays: Array.isArray(s.weekdays) && s.weekdays.length ? s.weekdays : empty.weekdays,
+      dayOfMonth: s.dayOfMonth ?? empty.dayOfMonth,
+      cronExpression: s.cronExpression || empty.cronExpression,
+      timezone: s.timezone || empty.timezone,
+    });
+    setEditingId(s._id); setError(""); setErrors({}); setOpen(true);
+  };
+
+  const save = async () => {
     const errs = validateRequired(form, { name: "Schedule name", repository: "Repository" });
     // Frequency-specific config validation, mirroring the backend validateScheduleConfig().
     const timeOk = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t ?? "").trim());
@@ -73,7 +95,11 @@ export default function Schedules() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setError("");
-    try { await api.post("/schedules", form); setOpen(false); setForm(empty); reload(); }
+    try {
+      if (editingId) await api.put(`/schedules/${editingId}`, form);
+      else await api.post("/schedules", form);
+      setOpen(false); setForm(empty); setEditingId(null); reload();
+    }
     catch (e) { setError(e.message); } finally { setSaving(false); }
   };
   const toggle = async (s) => { await api.post(`/schedules/${s._id}/toggle`); reload(); };
@@ -135,7 +161,7 @@ export default function Schedules() {
         title="Schedules"
         subtitle="Automated, recurring scans with timezone-aware cron."
         actions={can("create:schedules") && (
-          <button className="btn-primary" onClick={() => { setForm(empty); setError(""); setErrors({}); setOpen(true); }} disabled={!repos.length}>+ New Schedule</button>
+          <button className="btn-primary" onClick={openCreate} disabled={!repos.length}>+ New Schedule</button>
         )}
       />
 
@@ -146,16 +172,17 @@ export default function Schedules() {
         rowActions={(s) => (
           <div className="flex items-center gap-2 justify-end whitespace-nowrap">
             {can("run:scans") && <button className="text-brand hover:underline text-xs" onClick={() => runNow(s)}>Run</button>}
+            {can("edit:schedules") && <button className="text-dim hover:underline text-xs" onClick={() => openEdit(s)}>Edit</button>}
             {can("edit:schedules") && <button className="text-dim hover:underline text-xs" onClick={() => toggle(s)}>{s.status === "active" ? "Pause" : "Resume"}</button>}
             {can("delete:schedules") && <button className="text-danger hover:underline text-xs" onClick={() => remove(s)}>Delete</button>}
           </div>
         )}
       />
 
-      <Modal open={open} onClose={() => setOpen(false)} title="New Schedule" wide
+      <Modal open={open} onClose={() => setOpen(false)} title={editingId ? "Edit Schedule" : "New Schedule"} wide
         footer={<>
           <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
-          <button className="btn-primary" onClick={create} disabled={saving || !form.name || !form.repository}>{saving ? <Spinner /> : "Create"}</button>
+          <button className="btn-primary" onClick={save} disabled={saving || !form.name || !form.repository}>{saving ? <Spinner /> : editingId ? "Save changes" : "Create"}</button>
         </>}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Schedule name" required error={errors.name}><input className={inputCls(errors.name)} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="e.g. Nightly security scan" /></Field>

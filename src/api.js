@@ -72,6 +72,16 @@ async function request(method, path, body) {
         window.location.assign("/login");
       }
     }
+    // Platform maintenance turned on mid-session (non-super users only — super
+    // admins never receive this). End the session and show the maintenance screen.
+    if (res.status === 503 && data?.maintenance && tokenStore.get()) {
+      tokenStore.clear();
+      orgStore.clear();
+      impersonateStore.clear();
+      if (!window.location.pathname.startsWith("/login")) {
+        window.location.assign("/login");
+      }
+    }
     const message = data?.error || `Request failed (${res.status})`;
     const err = new Error(message);
     err.status = res.status;

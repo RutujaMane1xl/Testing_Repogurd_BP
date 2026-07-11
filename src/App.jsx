@@ -33,6 +33,7 @@ import IpSecurity from "./pages/IpSecurity.jsx";
 import RepositorySecurity from "./pages/RepositorySecurity.jsx";
 import TeamAccess from "./pages/TeamAccess.jsx";
 import GithubAudit from "./pages/GithubAudit.jsx";
+import Maintenance from "./pages/Maintenance.jsx";
 
 export default function App() {
   return (
@@ -75,6 +76,7 @@ export default function App() {
         <Route path="/repository-security" element={<RepositorySecurity />} />
         <Route path="/team-access" element={<TeamAccess />} />
         <Route path="/github-audit" element={<GithubAudit />} />
+        <Route path="/maintenance" element={<Maintenance />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

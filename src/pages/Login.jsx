@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
+import { api } from "../api.js";
 import { Spinner, ErrorText, RequiredMark, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
+import MaintenanceScreen from "../components/MaintenanceScreen.jsx";
 
 const FEATURES = [
   { icon: "shield", title: "Secret & credential detection", desc: "29 patterns across secrets, PII, endpoints and keys." },
@@ -19,8 +21,18 @@ export default function Login() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [show, setShow] = useState(false);
+  const [maint, setMaint] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => { api.get("/maintenance/status").then(setMaint).catch(() => {}); }, []);
 
   if (user) navigate("/", { replace: true });
+
+  // While maintenance is on, show the maintenance screen. Super admins can reveal
+  // the sign-in form via "Administrator? Sign in here" and log in normally.
+  if (maint?.enabled && !showForm) {
+    return <MaintenanceScreen message={maint.message} until={maint.until} showCountdown={maint.showCountdown} onAdminSignIn={() => setShowForm(true)} />;
+  }
 
   const submit = async (e) => {
     e.preventDefault();
