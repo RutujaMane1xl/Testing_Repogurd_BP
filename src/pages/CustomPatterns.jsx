@@ -55,7 +55,7 @@ const catLabel = (id) => CAT_LABELS[id] || (id ? id.charAt(0).toUpperCase() + id
 const blank = {
   name: "", description: "", category: "security", matchType: "keyword",
   pattern: "", caseSensitive: false, multiline: false, severity: "medium",
-  enabled: true, autoCreateBug: true, notifyOnMatch: false, exclusions: "",
+  enabled: true, autoCreateBug: true, notifyOnMatch: false, flagIfMissing: false, exclusions: "",
 };
 
 export default function CustomPatterns() {
@@ -226,6 +226,7 @@ export default function CustomPatterns() {
               {p.description && <p className="text-xs text-muted mt-2 line-clamp-2">{p.description}</p>}
               <div className="flex flex-wrap gap-1.5 mt-3">
                 {p.multiline && <Badge tone="blue">multi-line</Badge>}
+                {p.flagIfMissing && <Badge tone="purple">flag if missing</Badge>}
                 {p.autoCreateBug && <Badge tone="blue">auto-bug</Badge>}
                 {p.notifyOnMatch && <Badge tone="yellow">notify</Badge>}
                 {p.caseSensitive && <Badge tone="slate">case-sensitive</Badge>}
@@ -374,6 +375,11 @@ export default function CustomPatterns() {
             <label className="flex items-center gap-2 text-sm text-dim"><input type="checkbox" className="accent-[rgb(var(--c-accent))]" checked={form.autoCreateBug} onChange={(e) => setForm({ ...form, autoCreateBug: e.target.checked })} /> Auto-create bug</label>
             <label className="flex items-center gap-2 text-sm text-dim"><input type="checkbox" className="accent-[rgb(var(--c-accent))]" checked={form.notifyOnMatch} onChange={(e) => setForm({ ...form, notifyOnMatch: e.target.checked })} /> Notify on match</label>
           </div>
+
+          <label className="flex items-start gap-2 text-sm text-dim mt-1 rounded-lg border border-line bg-surface2/40 px-3 py-2.5">
+            <input type="checkbox" className="accent-[rgb(var(--c-accent))] mt-0.5" checked={form.flagIfMissing} onChange={(e) => setForm({ ...form, flagIfMissing: e.target.checked })} />
+            <span>Flag if missing (required pattern)<br /><span className="text-[11px] text-muted">Instead of flagging each match, raise one finding per repository when the pattern is <b>not found anywhere</b> — “not added”. Reports “added” when present. Great for “is &lt;feature&gt; implemented?” checks.</span></span>
+          </label>
 
           {/* live tester */}
           <div className="rounded-lg border border-line bg-bg p-3">
