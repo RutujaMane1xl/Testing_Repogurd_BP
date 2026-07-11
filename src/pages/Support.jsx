@@ -3,7 +3,7 @@ import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import {
   PageHeader, Card, Badge, Stat, Modal, Field, Select, Spinner, ErrorText,
-  useToast, validateRequired, inputCls,
+  useToast, useConfirm, validateRequired, inputCls,
 } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
@@ -26,6 +26,7 @@ const initials = (name) => (name || "?").trim()[0]?.toUpperCase() || "?";
 export default function Support() {
   const { user, can } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
 
   const [filters, setFilters] = useState({ status: "", priority: "", category: "" });
@@ -112,7 +113,7 @@ export default function Support() {
   };
 
   const remove = async () => {
-    if (!confirm(`Delete ticket "${detail.subject}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete ticket "${detail.subject}"?`, message: "This support ticket and its replies will be permanently removed. This can't be undone.", danger: true, confirmText: "Delete" }))) return;
     try {
       await api.del(`/support/${detail._id}` + qs({ organization: ticketOrg(detail) }));
       setDetail(null); reload();

@@ -64,9 +64,9 @@ export function RequiredMark() {
   return <span className="text-danger ml-0.5" aria-hidden="true" title="Required">*</span>;
 }
 
-export function Field({ label, children, hint, required, error }) {
+export function Field({ label, children, hint, required, error, className }) {
   return (
-    <div>
+    <div className={className}>
       {label && (
         <label className="label">
           {label}{required && <RequiredMark />}
@@ -288,3 +288,57 @@ export function ToastProvider({ children }) {
   );
 }
 export const useToast = () => useContext(ToastCtx);
+
+/* ---------------- Confirm dialog (replaces window.confirm) ---------------- */
+const ConfirmCtx = createContext(null);
+
+// useConfirm() returns an async fn: `await confirm({ title, message, confirmText,
+// cancelText, danger })` → resolves true (confirmed) or false (cancelled/closed).
+export function ConfirmProvider({ children }) {
+  const [state, setState] = useState(null);
+  const resolver = useRef(null);
+
+  const confirm = useCallback((opts = {}) => new Promise((resolve) => {
+    resolver.current = resolve;
+    setState({ title: "Are you sure?", message: "", confirmText: "Confirm", cancelText: "Cancel", danger: false, ...opts });
+  }), []);
+
+  const settle = useCallback((val) => { setState(null); const r = resolver.current; resolver.current = null; r?.(val); }, []);
+
+  useEffect(() => {
+    if (!state) return;
+    const onEsc = (e) => { if (e.key === "Escape") settle(false); };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [state, settle]);
+
+  return (
+    <ConfirmCtx.Provider value={confirm}>
+      {children}
+      {state && createPortal(
+        <div className="fixed inset-0 z-[110] grid place-items-center p-4 bg-black/55 backdrop-blur-sm" onClick={() => settle(false)}>
+          <div className="bg-surface border border-line2 rounded-2xl w-full max-w-md animate-pop" style={{ boxShadow: "var(--shadow)" }} onClick={(e) => e.stopPropagation()}>
+            <div className="p-5 flex gap-3.5 items-start">
+              <span className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 ${state.danger ? "bg-danger/12 text-danger" : "bg-brand/12 text-brand"}`}>
+                <Icon name={state.icon || (state.danger ? "trash" : "alert")} className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-semibold text-ink">{state.title}</h3>
+                {state.message && <p className="text-sm text-dim mt-1 leading-relaxed">{state.message}</p>}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-4 border-t border-line bg-surface2/40">
+              <button className="btn-ghost" onClick={() => settle(false)}>{state.cancelText}</button>
+              <button autoFocus onClick={() => settle(true)}
+                className={`px-3.5 py-2 rounded-lg text-sm font-medium text-white ${state.danger ? "bg-danger hover:opacity-90" : "btn-primary"}`}>
+                {state.confirmText}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </ConfirmCtx.Provider>
+  );
+}
+export const useConfirm = () => useContext(ConfirmCtx);

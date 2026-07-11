@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { Card, Badge, Spinner, EmptyState } from "../components/ui.jsx";
+import { Card, Badge, Spinner, EmptyState, useToast, useConfirm } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import RepositoryCard from "../components/RepositoryCard.jsx";
 import RepositoryFormModal from "../components/RepositoryFormModal.jsx";
@@ -14,6 +14,8 @@ export default function ProjectDetail() {
   const { id } = useParams();
   const { can, user, isImpersonating } = useAuth();
   const isSuper = !!user?.isSuperAdmin && !isImpersonating;
+  const toast = useToast();
+  const confirm = useConfirm();
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState("");
   const [formOpen, setFormOpen] = useState(false);
@@ -25,10 +27,10 @@ export default function ProjectDetail() {
   useEffect(() => { load(); }, [id]);
   const ownerOrg = isSuper ? data?.project?.organization?._id || data?.project?.organization : undefined;
 
-  const act = async (rid, fn) => { setBusy(rid); try { await fn(); await load(); } catch (e) { alert(e.message); } finally { setBusy(""); } };
+  const act = async (rid, fn) => { setBusy(rid); try { await fn(); await load(); } catch (e) { toast.error("Action failed", e.message); } finally { setBusy(""); } };
   const verify = (r) => act(r._id, () => api.post("/repositories/" + r._id + "/verify" + qs({ organization: ownerOrg })));
   const disconnect = (r) => act(r._id, () => api.post("/repositories/" + r._id + "/disconnect" + qs({ organization: ownerOrg })));
-  const remove = (r) => { if (confirm(`Delete repository "${r.name}"?`)) act(r._id, () => api.del("/repositories/" + r._id + qs({ organization: ownerOrg }))); };
+  const remove = async (r) => { if (await confirm({ title: `Delete repository "${r.name}"?`, message: "The repository and its scans/findings will be removed.", danger: true, confirmText: "Delete" })) act(r._id, () => api.del("/repositories/" + r._id + qs({ organization: ownerOrg }))); };
   const edit = (r) => { setEditing(r); setFormOpen(true); };
   const add = () => { setEditing(null); setFormOpen(true); };
 

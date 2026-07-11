@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
-import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, validateRequired, inputCls, RequiredMark } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, useConfirm, validateRequired, inputCls, RequiredMark } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 
@@ -60,6 +60,7 @@ const blank = {
 
 export default function CustomPatterns() {
   const toast = useToast();
+  const confirm = useConfirm();
   const [filters, setFilters] = useState({ category: "", severity: "", enabled: "" });
   const [query, setQuery] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
@@ -136,7 +137,7 @@ export default function CustomPatterns() {
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
   const toggle = async (p) => { await api.post(`/custom-patterns/${p._id}/toggle`); load(); };
-  const remove = async (p) => { if (confirm(`Delete rule "${p.name}"?`)) { await api.del(`/custom-patterns/${p._id}`); load(); loadStats(); toast.success("Rule deleted"); } };
+  const remove = async (p) => { if (await confirm({ title: `Delete rule "${p.name}"?`, message: "This custom pattern will be removed from future scans.", danger: true, confirmText: "Delete" })) { await api.del(`/custom-patterns/${p._id}`); load(); loadStats(); toast.success("Rule deleted"); } };
 
   const runTest = async () => {
     try {

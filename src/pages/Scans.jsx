@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Badge, Stat, useToast } from "../components/ui.jsx";
+import { PageHeader, Badge, Stat, useToast, useConfirm } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
@@ -26,6 +26,7 @@ export default function Scans() {
   const { can } = useAuth();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const toast = useToast();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const [repos, setRepos] = useState([]);
   const [filters, setFilters] = useState({ status: "", repository: "" });
@@ -55,7 +56,7 @@ export default function Scans() {
   const reload = () => setReloadKey((k) => k + 1);
 
   const bulkDelete = async (ids, clear) => {
-    if (!confirm(`Delete ${ids.length} scan(s) and their associated bugs?`)) return;
+    if (!(await confirm({ title: `Delete ${ids.length} scan(s)?`, message: "The selected scans and their associated bugs will be removed.", danger: true, confirmText: "Delete" }))) return;
     try {
       const res = await api.post("/scans/bulk-delete", { ids });
       clear(); reload();

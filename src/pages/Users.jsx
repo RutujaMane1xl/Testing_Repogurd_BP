@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Badge, Modal, Field, Select, Spinner, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
+import { PageHeader, Badge, Modal, Field, Select, Spinner, ErrorText, useToast, useConfirm, validateRequired, inputCls } from "../components/ui.jsx";
 import { isEmail } from "../components/EmailChips.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
@@ -14,6 +14,7 @@ const empty = { name: "", email: "", password: "", role: "", isSuperAdmin: false
 export default function Users() {
   const { can } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const [roles, setRoles] = useState([]);
   const [filters, setFilters] = useState({ status: "", role: "" });
   const [reloadKey, setReloadKey] = useState(0);
@@ -45,7 +46,7 @@ export default function Users() {
     try { await api.post("/users", { ...form, role: form.role || null }); setOpen(false); setForm(empty); reload(); toast.success("User created"); }
     catch (e) { setError(e.message); } finally { setSaving(false); }
   };
-  const remove = async (id) => { if (confirm("Delete user?")) { await api.del(`/users/${id}`); reload(); toast.success("User deleted"); } };
+  const remove = async (id) => { if (await confirm({ title: "Delete user?", message: "This user account will be permanently removed.", danger: true, confirmText: "Delete" })) { await api.del(`/users/${id}`); reload(); toast.success("User deleted"); } };
   const setStatus = async (id, status) => {
     try { await api.patch(`/users/${id}/status`, { status }); reload(); toast.success(status === "active" ? "User activated" : "User deactivated"); }
     catch (e) { toast.error("Action failed", e.message); }

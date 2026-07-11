@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Badge, Modal, Field, Select, Spinner, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
+import { PageHeader, Badge, Modal, Field, Select, Spinner, ErrorText, useToast, useConfirm, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
@@ -17,6 +17,7 @@ const empty = { email: "", role: "", isOwner: false, organization: "" };
 export default function Members() {
   const { can } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   // Super admins default to "All organizations" here too.
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const manage = can("manage:members");
@@ -91,7 +92,7 @@ export default function Members() {
     catch (e) { toast.error("Update failed", e.message); }
   };
   const remove = async (m) => {
-    if (!confirm(`Remove ${m.user?.name || m.invitedEmail} from this organization?`)) return;
+    if (!(await confirm({ title: `Remove ${m.user?.name || m.invitedEmail}?`, message: "They will lose access to this organization.", danger: true, confirmText: "Remove" }))) return;
     try { await api.del(`/members/${m._id}` + qs({ organization: rowOrg(m) })); reload(); toast.success("Member removed"); }
     catch (e) { toast.error("Remove failed", e.message); }
   };

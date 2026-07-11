@@ -4,6 +4,7 @@ import { useAuth } from "../auth.jsx";
 import { Icon } from "./icons.jsx";
 import { Menu, MenuItem } from "./ui.jsx";
 import ThemeMenu from "./ThemeMenu.jsx";
+import HeaderClock from "./HeaderClock.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import NotificationCenter from "./NotificationCenter.jsx";
 import OrgSwitcher from "./OrgSwitcher.jsx";
@@ -228,6 +229,8 @@ export default function Layout() {
           </nav>
           <h2 className="md:hidden text-sm font-semibold text-ink truncate">{crumb}</h2>
           <div className="flex-1" />
+
+          <HeaderClock />
 
           <button onClick={() => setPaletteOpen(true)}
             className="flex items-center gap-2 w-9 sm:w-72 justify-center sm:justify-start bg-surface border border-line rounded-lg sm:px-3 h-9 text-sm text-muted hover:border-line2 transition shrink-0">

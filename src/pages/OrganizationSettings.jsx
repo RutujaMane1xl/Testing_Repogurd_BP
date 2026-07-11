@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Card, Badge, Spinner, useToast } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Spinner, useToast, useConfirm } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 
 const limitLabel = (n) => (n === -1 || n == null ? "Unlimited" : n);
@@ -26,6 +26,7 @@ function UsageBar({ label, used, limit }) {
 export default function OrganizationSettings() {
   const { can } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const canBilling = can("view:billing");
 
   return (
@@ -50,7 +51,7 @@ function BillingTab({ canManage, toast }) {
   useEffect(() => { load(); api.get("/plans").then(setPlans).catch(() => {}); }, []);
 
   const change = async (planKey) => {
-    if (!confirm(`Switch to the ${planKey} plan?`)) return;
+    if (!(await confirm({ title: `Switch to the ${planKey} plan?`, message: "Your organization's plan and limits will change immediately.", confirmText: "Switch plan" }))) return;
     setBusy(planKey);
     try { await api.put("/subscription", { planKey }); await load(); toast.success("Plan updated"); }
     catch (e) { toast.error("Change failed", e.message); } finally { setBusy(""); }

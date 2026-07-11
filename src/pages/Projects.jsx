@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, validateRequired, inputCls } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, useConfirm, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import MemberAssignPicker from "../components/MemberAssignPicker.jsx";
@@ -26,6 +26,7 @@ export default function Projects() {
   const { can, user } = useAuth();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const toast = useToast();
+  const confirm = useConfirm();
   // Only org admins/owners ("*") can assign a project to specific members.
   const canAssign = !!user?.permissions?.includes("*");
   const [orgMembers, setOrgMembers] = useState([]);
@@ -103,7 +104,7 @@ export default function Projects() {
   };
 
   const remove = async (p) => {
-    if (!confirm("Delete this project and all its repositories?")) return;
+    if (!(await confirm({ title: "Delete this project?", message: "The project and all its repositories, scans and findings will be permanently removed.", danger: true, confirmText: "Delete project" }))) return;
     await api.del(`/projects/${p._id}` + qs(orgQ(p.organization?._id || p.organization)));
     load(); toast.success("Project deleted");
   };

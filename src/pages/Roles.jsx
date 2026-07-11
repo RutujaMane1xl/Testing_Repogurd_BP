@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { PageHeader, Card, Badge, Modal, Field, Spinner, EmptyState, ErrorText, validateRequired, inputCls } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Spinner, EmptyState, ErrorText, useToast, useConfirm, validateRequired, inputCls } from "../components/ui.jsx";
 
 export default function Roles() {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [roles, setRoles] = useState(null);
   const [matrix, setMatrix] = useState({});
   const [editing, setEditing] = useState(null); // role object or {} for new
@@ -36,7 +38,7 @@ export default function Roles() {
       setEditing(null); load();
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
-  const remove = async (r) => { if (confirm("Delete role?")) { try { await api.del(`/roles/${r._id}`); load(); } catch (e) { alert(e.message); } } };
+  const remove = async (r) => { if (await confirm({ title: `Delete role "${r.name}"?`, message: "Members using this role will lose its permissions.", danger: true, confirmText: "Delete" })) { try { await api.del(`/roles/${r._id}`); load(); } catch (e) { toast.error("Delete failed", e.message); } } };
 
   if (!roles) return <Spinner />;
 

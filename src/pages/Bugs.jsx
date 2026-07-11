@@ -70,7 +70,7 @@ export default function Bugs() {
       render: (b) => (<div><p className="text-ink font-medium">{cleanTitle(b)}</p><p className="text-xs text-muted mt-0.5 line-clamp-1">{b.suggestedFix}</p></div>) },
     { key: "severity", header: "Severity", sortable: true, sortValue: (b) => sevRank[b.severity] || 0,
       render: (b) => <Badge tone={sevTone[b.severity]}>{b.severity}</Badge> },
-    { key: "project", header: "Project", sortable: true,
+    { key: "project", header: "Project", sortable: projects.length > 1,
       exportValue: (b) => b.project?.name || "—", sortValue: (b) => b.project?.name || "",
       render: (b) => <span className="text-dim">{b.project?.name || "—"}</span> },
     { key: "repository", header: "Repository", sortable: true, hideable: true,
@@ -87,8 +87,12 @@ export default function Bugs() {
       {isSuper && (
         <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />
       )}
-      <FilterSelect icon="projects" value={filters.project} onChange={(v) => setFilters({ ...filters, project: v })}
-        options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p._id, label: p.name }))]} />
+      {/* Only show the project filter when there's more than one project to choose
+          from — with a single project it does nothing. */}
+      {projects.length > 1 && (
+        <FilterSelect icon="projects" value={filters.project} onChange={(v) => setFilters({ ...filters, project: v })}
+          options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p._id, label: p.name }))]} />
+      )}
       <FilterSelect icon="bug" value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })}
         options={[{ value: "", label: "All types" }, ...Object.entries(CAT).map(([k, v]) => ({ value: k, label: v.label }))]} />
       <FilterSelect value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Spinner, EmptyState } from "../components/ui.jsx";
+import { PageHeader, Spinner, EmptyState, useToast, useConfirm } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import RepositoryCard from "../components/RepositoryCard.jsx";
@@ -15,6 +15,8 @@ const PAGE_SIZES = [9, 18, 30, 60];
 
 export default function Repositories() {
   const { can } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [projects, setProjects] = useState([]);
   const [filters, setFilters] = useState({ project: "", visibility: "", status: "" });
@@ -58,10 +60,10 @@ export default function Repositories() {
 
   useEffect(() => { load(); }, [load]);
 
-  const act = async (id, fn) => { setBusy(id); try { await fn(); await load(); } catch (e) { alert(e.message); } finally { setBusy(""); } };
+  const act = async (id, fn) => { setBusy(id); try { await fn(); await load(); } catch (e) { toast.error("Action failed", e.message); } finally { setBusy(""); } };
   const verify = (r) => act(r._id, () => api.post(`/repositories/${r._id}/verify`));
   const disconnect = (r) => act(r._id, () => api.post(`/repositories/${r._id}/disconnect`));
-  const remove = (r) => { if (confirm(`Delete repository "${r.name}"?`)) act(r._id, () => api.del(`/repositories/${r._id}`)); };
+  const remove = async (r) => { if (await confirm({ title: `Delete repository "${r.name}"?`, message: "The repository and its scans/findings will be removed.", danger: true, confirmText: "Delete" })) act(r._id, () => api.del(`/repositories/${r._id}`)); };
   const edit = (r) => { setEditing(r); setFormOpen(true); };
   const add = () => { setEditing(null); setFormOpen(true); };
 

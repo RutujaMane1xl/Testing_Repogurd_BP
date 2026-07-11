@@ -3,7 +3,7 @@ import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import {
   PageHeader, Badge, Stat, Modal, Field, Select, Spinner, ErrorText,
-  useToast, validateRequired, inputCls,
+  useToast, useConfirm, validateRequired, inputCls,
 } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
@@ -37,6 +37,7 @@ const blankRule = { type: "block", address: "", reason: "", enabled: true, scope
 export default function IpSecurity() {
   const { user, can } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const { isSuper, organizations, org, setOrg, orgParam } = useOrgFilter();
   const canManage = can("manage:security");
 
@@ -101,7 +102,7 @@ export default function IpSecurity() {
     catch (e) { toast.error("Update failed", e.message); }
   };
   const remove = async (rule) => {
-    if (!confirm(`Remove ${rule.address} from the ${rule.type} list?`)) return;
+    if (!(await confirm({ title: `Remove ${rule.address}?`, message: `This IP rule will be removed from the ${rule.type} list.`, danger: true, confirmText: "Remove" }))) return;
     try { await api.del(`/ip-rules/${rule._id}` + qs({ organization: writeOrg(rule) })); reload(); toast.success("Rule removed"); }
     catch (e) { toast.error("Delete failed", e.message); }
   };

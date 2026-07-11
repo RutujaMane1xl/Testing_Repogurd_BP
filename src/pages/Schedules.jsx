@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, validateRequired, inputCls } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, useConfirm, validateRequired, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
@@ -37,6 +37,8 @@ const empty = {
 
 export default function Schedules() {
   const { can } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [repos, setRepos] = useState([]);
   const [filters, setFilters] = useState({ status: "", frequency: "", repository: "" });
@@ -103,8 +105,8 @@ export default function Schedules() {
     catch (e) { setError(e.message); } finally { setSaving(false); }
   };
   const toggle = async (s) => { await api.post(`/schedules/${s._id}/toggle`); reload(); };
-  const runNow = async (s) => { await api.post(`/schedules/${s._id}/run-now`); alert("Scan triggered."); };
-  const remove = async (s) => { if (confirm("Delete schedule?")) { await api.del(`/schedules/${s._id}`); reload(); } };
+  const runNow = async (s) => { await api.post(`/schedules/${s._id}/run-now`); toast.success("Scan triggered", `A scan for ${s.repository?.name || "the repository"} is now running.`); };
+  const remove = async (s) => { if (await confirm({ title: `Delete schedule "${s.name}"?`, message: "This recurring scan will stop and be removed.", danger: true, confirmText: "Delete" })) { await api.del(`/schedules/${s._id}`); reload(); } };
   const toggleDay = (d) => setForm((f) => ({ ...f, weekdays: f.weekdays.includes(d) ? f.weekdays.filter((x) => x !== d) : [...f.weekdays, d] }));
 
   const columns = [

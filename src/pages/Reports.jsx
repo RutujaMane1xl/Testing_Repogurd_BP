@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, qs, downloadFile } from "../api.js";
-import { PageHeader, Card, Badge, Spinner, Stat, useToast, Menu, MenuItem, MenuLabel } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Spinner, Stat, useToast, Menu, MenuItem, MenuLabel, Modal, Field, ErrorText, RequiredMark, inputCls } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import { useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
+import ReportSchedulesModal from "../components/ReportSchedulesModal.jsx";
 
 const C = (v) => `rgb(var(--c-${v}))`;
 const SEV_COLOR = { critical: C("danger"), high: "#f97316", medium: C("warn"), low: C("brand"), info: C("muted") };
@@ -86,19 +87,51 @@ const healthScore = (r) => {
 };
 const healthTone = (s) => (s < 50 ? "danger" : s < 80 ? "warn" : "ok");
 
+const RANGES = [
+  { key: "today", label: "Today" }, { key: "week", label: "This week" }, { key: "month", label: "This month" },
+  { key: "quarter", label: "Quarter" }, { key: "year", label: "Year" },
+];
+
+// Delta chip: for "resolved"/"scans" an increase is good (green up); for
+// "newFindings" an increase is bad (red up). null → nothing.
+function Delta({ value, goodWhenUp = false }) {
+  if (value == null || value === 0) return null;
+  const up = value > 0;
+  const good = up === goodWhenUp;
+  return <span className={`text-[11px] font-semibold ${good ? "text-ok" : "text-danger"}`}>{up ? "▲" : "▼"} {Math.abs(value)}</span>;
+}
+
 export default function Reports() {
   const toast = useToast();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [data, setData] = useState(null);
   const [bugs, setBugs] = useState([]);
+  const [range, setRange] = useState("week");
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [schedOpen, setSchedOpen] = useState(false);
+  const [recipients, setRecipients] = useState("");
+  const [sending, setSending] = useState(false);
+  const [emailErr, setEmailErr] = useState("");
 
   useEffect(() => {
-    const q = qs({ organization: orgParam });
+    setData(null);
+    const q = qs({ organization: orgParam, range });
     Promise.all([
       api.get("/reports/overview" + q).catch(() => ({})),
-      api.get("/bugs" + q).catch(() => []),
+      api.get("/bugs" + qs({ organization: orgParam })).catch(() => []),
     ]).then(([overview, bugList]) => { setData(overview); setBugs(bugList || []); });
-  }, [orgParam]);
+  }, [orgParam, range]);
+
+  const sendEmail = async () => {
+    setEmailErr("");
+    if (!recipients.trim()) { setEmailErr("Enter at least one recipient email address."); return; }
+    setSending(true);
+    try {
+      const r = await api.post("/reports/email" + qs({ organization: orgParam, range }), { recipients });
+      setEmailOpen(false); setRecipients("");
+      toast.success("Report emailed", `Sent to ${r.sent} recipient(s) with the PDF attached.`);
+    } catch (e) { setEmailErr(e.message); } finally { setSending(false); }
+  };
 
   const sevSeg = useMemo(() => {
     const s = data?.bugsBySeverity || {};
@@ -126,10 +159,11 @@ export default function Reports() {
   const repos = data.repoHealth || [];
   const resolvedRate = totalBugs ? Math.round((resolved / totalBugs) * 100) : 0;
   const scanTrend = (data.recentScans || []).slice().reverse().map((s) => s.findingsCount || 0);
+  const p = data.period; // period metrics + deltas (present when backend supports ranges)
 
   const exportAs = async (format) => {
     try {
-      await downloadFile("/reports/export" + qs({ format, organization: orgParam }), `repoguard-report.${format}`);
+      await downloadFile("/reports/export" + qs({ format, organization: orgParam, range }), `repoguard-report.${format}`);
       toast.success(`Exported as ${format.toUpperCase()}`);
     } catch (e) { toast.error("Export failed", e.message); }
   };
@@ -139,8 +173,16 @@ export default function Reports() {
       <PageHeader title="Reports" subtitle="Security posture, scan activity and repository health."
         actions={<>
           {isSuper && <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />}
+          <div className="inline-flex bg-surface2 border border-line rounded-lg p-0.5">
+            {RANGES.map((r) => (
+              <button key={r.key} onClick={() => setRange(r.key)}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition ${range === r.key ? "bg-brand text-white" : "text-dim hover:text-ink"}`}>{r.label}</button>
+            ))}
+          </div>
+          <button className="btn-ghost" onClick={() => { setEmailErr(""); setEmailOpen(true); }}><Icon name="mail" className="w-4 h-4" /> Email report</button>
+          <button className="btn-ghost" onClick={() => setSchedOpen(true)}><Icon name="schedule" className="w-4 h-4" /> Schedules</button>
           <Menu trigger={
-            <button className="btn-ghost"><Icon name="download" className="w-4 h-4" /> Export report <Icon name="chevronDown" className="w-3.5 h-3.5" /></button>
+            <button className="btn-ghost"><Icon name="download" className="w-4 h-4" /> Export <Icon name="chevronDown" className="w-3.5 h-3.5" /></button>
           }>
             <MenuLabel>Export as</MenuLabel>
             <MenuItem onClick={() => exportAs("pdf")}><Icon name="printer" className="w-4 h-4" /> PDF document</MenuItem>
@@ -149,13 +191,16 @@ export default function Reports() {
           </Menu>
         </>} />
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-6">
-        <Stat icon={<Icon name="scan" className="w-5 h-5" />} label="Total scans" value={totalScans} tone="blue" />
-        <Stat icon={<Icon name="bug" className="w-5 h-5" />} label="Open bugs" value={open} tone="red" />
-        <Stat icon={<Icon name="alert" className="w-5 h-5" />} label="Critical bugs" value={critical} tone="red" />
-        <Stat icon={<Icon name="repo" className="w-5 h-5" />} label="Repositories" value={repos.length} tone="purple" />
-        <Stat icon={<Icon name="check" className="w-5 h-5" />} label="Resolved rate" value={`${resolvedRate}%`} tone="green" />
+      {data.period && <p className="text-xs text-muted -mt-3 mb-4"><Icon name="calendar" className="w-3.5 h-3.5 inline -mt-0.5" /> {data.range?.label} · {data.period.range} · compared to the previous period</p>}
+
+      {/* KPIs — period metrics with vs-previous-period deltas */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
+        <Stat icon={<Icon name="search" className="w-5 h-5" />} label="New findings" tone="red" value={<span className="inline-flex items-center gap-1.5">{p ? p.newFindings : totalBugs} <Delta value={p?.deltas?.newFindings} /></span>} />
+        <Stat icon={<Icon name="check" className="w-5 h-5" />} label="Resolved" tone="green" value={<span className="inline-flex items-center gap-1.5">{p ? p.resolved : resolved} <Delta value={p?.deltas?.resolved} goodWhenUp /></span>} />
+        <Stat icon={<Icon name="alert" className="w-5 h-5" />} label="Critical open" tone="red" value={p ? p.criticalOpen : critical} />
+        <Stat icon={<Icon name="bug" className="w-5 h-5" />} label="Open bugs" tone="red" value={p ? p.openBugs : open} />
+        <Stat icon={<Icon name="scan" className="w-5 h-5" />} label="Scans" tone="blue" value={<span className="inline-flex items-center gap-1.5">{p ? p.scans : totalScans} <Delta value={p?.deltas?.scans} goodWhenUp /></span>} />
+        <Stat icon={<Icon name="schedule" className="w-5 h-5" />} label="Avg fix time" tone="purple" value={p ? `${p.mttrDays}d` : "—"} />
       </div>
 
       {/* charts row */}
@@ -244,6 +289,23 @@ export default function Reports() {
           </table>
         </div>
       </Card>
+
+      {/* Email report modal */}
+      <Modal open={emailOpen} onClose={() => setEmailOpen(false)} title="Email this report"
+        footer={<>
+          <button className="btn-ghost" onClick={() => setEmailOpen(false)}>Cancel</button>
+          <button className="btn-primary" onClick={sendEmail} disabled={sending}>{sending ? <Spinner /> : <><Icon name="send" className="w-4 h-4" /> Send with PDF</>}</button>
+        </>}>
+        <p className="text-sm text-dim mb-4">Sends the <b className="text-ink">{data.range?.label || "current"}</b> report to the recipients below, with the detailed PDF attached.</p>
+        <Field label="Recipients" required>
+          <textarea className={`${inputCls(false)} min-h-[70px] resize-y`} value={recipients} onChange={(e) => setRecipients(e.target.value)}
+            placeholder="alerts@acme.com, security@acme.com" />
+        </Field>
+        <p className="text-[11px] text-muted mt-1">Separate multiple addresses with commas.</p>
+        <ErrorText>{emailErr}</ErrorText>
+      </Modal>
+
+      <ReportSchedulesModal open={schedOpen} onClose={() => setSchedOpen(false)} orgParam={orgParam} />
     </div>
   );
 }
