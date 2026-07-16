@@ -17,6 +17,10 @@ const MONITORS = [
     desc: "Flags repositories whose default branch isn't main (e.g. master). Sends its own dedicated email." },
 ];
 
+const FREQUENCIES = ["hourly", "daily", "weekly", "monthly", "custom"];
+const TIMEZONES = ["UTC", "Asia/Kolkata", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Singapore", "Australia/Sydney"];
+const WEEKDAYS = [["0", "Sun"], ["1", "Mon"], ["2", "Tue"], ["3", "Wed"], ["4", "Thu"], ["5", "Fri"], ["6", "Sat"]];
+
 const TYPE_LABEL = { visibility: "Visibility", dependencies: "Dependency", default_branch: "Default branch" };
 const TYPE_TONE = { visibility: "red", dependencies: "yellow", default_branch: "blue" };
 const SEV_TONE = { critical: "red", high: "red", medium: "yellow", low: "blue", info: "slate" };
@@ -42,6 +46,8 @@ export default function RepositorySecurity() {
 
   const [stats, setStats] = useState(null);
   const [settings, setSettings] = useState(null); // null = not resolved (all-orgs)
+  const [draft, setDraft] = useState(null); // local edits for the active monitor's schedule
+  const [savingMon, setSavingMon] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState({ severity: "", resolved: "" });
   const [activeMonitor, setActiveMonitor] = useState("visibility"); // which monitor tab
@@ -56,7 +62,8 @@ export default function RepositorySecurity() {
   }, [orgParam]);
   const loadSettings = useCallback(() => {
     api.get("/repository-security/settings" + qs({ organization: orgParam }))
-      .then((d) => setSettings(d.settings)).catch(() => setSettings(null));
+      .then((d) => setSettings(d.settings))
+      .catch(() => setSettings(null));
   }, [orgParam]);
   useEffect(() => { loadStats(); loadSettings(); }, [loadStats, loadSettings, reloadKey]);
 
@@ -83,6 +90,41 @@ export default function RepositorySecurity() {
     setSettings({ ...settings, [type]: { ...settings[type], [flag]: nextVal } });
     try { await api.put("/repository-security/settings" + qs({ organization: orgParam }), { [type]: { [flag]: nextVal } }); }
     catch (e) { setSettings(prev); toast.error("Update failed", e.message); }
+  };
+
+  // Local draft of the active monitor's schedule, reset whenever the active
+  // monitor or loaded settings change. Edits stay local until "Save".
+  // The alert email (sender, template, SMTP) is configured super-admin side.
+  useEffect(() => {
+    if (!settings) { setDraft(null); return; }
+    const s = settings[activeMonitor] || {};
+    setDraft({ schedule: { ...(s.schedule || {}) } });
+  }, [settings, activeMonitor]);
+
+  const patchSchedule = (patch) => setDraft((d) => ({ ...d, schedule: { ...d.schedule, ...patch } }));
+
+  // Is the draft different from what's saved?
+  const draftDirty = (() => {
+    if (!settings || !draft) return false;
+    const s = settings[activeMonitor] || {};
+    const sc = s.schedule || {};
+    const keys = ["enabled", "frequency", "everyHours", "cronExpression", "timezone", "dayOfMonth"];
+    if (keys.some((k) => String(sc[k] ?? "") !== String(draft.schedule[k] ?? ""))) return true;
+    if ((sc.times || []).join() !== (draft.schedule.times || []).join()) return true;
+    if ((sc.weekdays || []).join() !== (draft.schedule.weekdays || []).join()) return true;
+    return false;
+  })();
+
+  const saveDraft = async () => {
+    if (!canEdit || !draft) return;
+    setSavingMon(true);
+    try {
+      await api.put("/repository-security/settings" + qs({ organization: orgParam }),
+        { [activeMonitor]: { schedule: draft.schedule } });
+      await loadSettings();
+      toast.success("Saved", "Schedule updated.");
+    } catch (e) { toast.error("Save failed", e.message); }
+    finally { setSavingMon(false); }
   };
 
   const checkNow = async () => {
@@ -190,6 +232,97 @@ export default function RepositorySecurity() {
           </div>
         )}
       </Card>
+
+      {/* Schedule for the active monitor (draft + explicit Save). The alert email
+          itself — sender, template, SMTP — is configured super-admin side. */}
+      {settings && draft && (() => {
+        const saved = settings[am.key] || {};
+        const savedSc = saved.schedule || {};
+        const sc = draft.schedule || {};
+        const time0 = (sc.times && sc.times[0]) || "02:00";
+        return (
+          <Card className="mb-6" pad={false}>
+            {/* Schedule */}
+            <div className="px-4 py-4 border-b border-line">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Icon name="schedule" className="w-4 h-4 text-brand" />
+                  <p className="text-sm font-semibold text-ink">Schedule this check</p>
+                </div>
+                <label className="flex items-center gap-2 text-sm text-dim">
+                  Run on a schedule
+                  <Toggle on={!!sc.enabled} disabled={!canEdit} onClick={() => patchSchedule({ enabled: !sc.enabled })} />
+                </label>
+              </div>
+              <div className={`grid sm:grid-cols-2 lg:grid-cols-4 gap-4 ${sc.enabled ? "" : "opacity-40 pointer-events-none"}`}>
+                <div>
+                  <label className="label">Frequency<span className="text-danger">*</span></label>
+                  <select className="input" disabled={!canEdit} value={sc.frequency || "daily"}
+                    onChange={(e) => patchSchedule({ frequency: e.target.value })}>
+                    {FREQUENCIES.map((f) => <option key={f} value={f}>{f}</option>)}
+                  </select>
+                </div>
+                {sc.frequency === "custom" ? (
+                  <div>
+                    <label className="label">Cron expression<span className="text-danger">*</span></label>
+                    <input className="input font-mono" disabled={!canEdit} value={sc.cronExpression || ""}
+                      onChange={(e) => patchSchedule({ cronExpression: e.target.value })} placeholder="30 3 * * 1" />
+                  </div>
+                ) : sc.frequency === "hourly" ? (
+                  <div>
+                    <label className="label">Every N hours<span className="text-danger">*</span></label>
+                    <input type="number" min="1" max="23" className="input" disabled={!canEdit} value={sc.everyHours || 1}
+                      onChange={(e) => patchSchedule({ everyHours: Number(e.target.value) || 1 })} />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="label">Run time<span className="text-danger">*</span></label>
+                    <input type="time" className="input" disabled={!canEdit} value={time0}
+                      onChange={(e) => patchSchedule({ times: [e.target.value || "02:00"] })} />
+                  </div>
+                )}
+                <div>
+                  <label className="label">Timezone<span className="text-danger">*</span></label>
+                  <select className="input" disabled={!canEdit} value={sc.timezone || "UTC"}
+                    onChange={(e) => patchSchedule({ timezone: e.target.value })}>
+                    {TIMEZONES.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="label">Status</label>
+                  <div className="text-xs pt-1.5 space-y-0.5">
+                    <div>Next run: <span className="text-ink font-medium">{savedSc.enabled && savedSc.nextRunAt ? new Date(savedSc.nextRunAt).toLocaleString() : "—"}</span></div>
+                    <div className="text-muted">Last run: {savedSc.lastRunAt ? relativeTime(savedSc.lastRunAt) : "Never"}</div>
+                  </div>
+                </div>
+              </div>
+              {sc.frequency === "weekly" && (
+                <div className={`mt-3 flex flex-wrap gap-1.5 ${sc.enabled ? "" : "opacity-40 pointer-events-none"}`}>
+                  {WEEKDAYS.map(([v, lbl]) => {
+                    const on = (sc.weekdays || [1]).map(String).includes(v);
+                    return (
+                      <button key={v} disabled={!canEdit}
+                        onClick={() => { const cur = (sc.weekdays || [1]).map(String); const next = on ? cur.filter((d) => d !== v) : [...cur, v]; patchSchedule({ weekdays: (next.length ? next : ["1"]).map(Number) }); }}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium border ${on ? "border-brand bg-brand/10 text-brand" : "border-line bg-surface2 text-dim"}`}>{lbl}</button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Actions: explicit save */}
+            <div className="px-4 py-3 flex items-center justify-end gap-2 flex-wrap">
+              {draftDirty && <span className="text-[11px] text-warn font-medium">Unsaved changes</span>}
+              <button onClick={() => { const s = settings[am.key] || {}; setDraft({ schedule: { ...(s.schedule || {}) } }); }}
+                disabled={!draftDirty} className="btn-ghost text-sm">Reset</button>
+              <button onClick={saveDraft} disabled={!canEdit || !draftDirty || savingMon}
+                className="btn-primary text-sm inline-flex items-center gap-2">
+                {savingMon ? <Spinner /> : <Icon name="check" className="w-4 h-4" />} Save schedule
+              </button>
+            </div>
+          </Card>
+        );
+      })()}
 
       <DataTable key={activeMonitor} columns={columns} fetcher={fetcher} filterDeps={[activeMonitor, filters, orgParam, reloadKey]}
         exportName={`security-events-${activeMonitor}`} searchPlaceholder="Search repository, package, CVE…" toolbar={toolbar}

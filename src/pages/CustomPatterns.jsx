@@ -36,7 +36,7 @@ function inferRegex(s) {
 
 // Suggested categories (free-form — type your own too).
 const CATEGORIES = [
-  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "security",
+  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "connectors", "security",
   "functional", "performance", "accessibility", "seo", "uiux", "domains",
   "urls", "env", "secrets", "credentials", "pii", "links", "network", "contact",
 ];
@@ -45,10 +45,11 @@ const sevTone = { critical: "red", high: "red", medium: "yellow", low: "blue", i
 
 // Display order + short labels for the category summary strip. Categories not
 // listed here fall back to a capitalized id, so user-defined ones still appear.
-const CAT_ORDER = ["auth", "injection", "passwords", "api", "cloud", "ai", "secrets"];
+const CAT_ORDER = ["auth", "injection", "passwords", "api", "cloud", "ai", "secrets", "connectors"];
 const CAT_LABELS = {
   auth: "Authentication", injection: "Injection", passwords: "Passwords",
   api: "API & web", cloud: "Cloud", ai: "AI / LLM", secrets: "Secrets",
+  connectors: "Connectors",
 };
 const catLabel = (id) => CAT_LABELS[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : id);
 
@@ -136,7 +137,15 @@ export default function CustomPatterns() {
       setOpen(false); load(); loadStats();
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
-  const toggle = async (p) => { await api.post(`/custom-patterns/${p._id}/toggle`); load(); };
+  const toggle = async (p) => {
+    try {
+      const updated = await api.post(`/custom-patterns/${p._id}/toggle`);
+      toast.success(updated?.enabled ? `"${p.name}" enabled` : `"${p.name}" disabled`);
+      load();
+    } catch (e) {
+      toast.error(e.message || "Couldn't update the rule.");
+    }
+  };
   const remove = async (p) => { if (await confirm({ title: `Delete rule "${p.name}"?`, message: "This custom pattern will be removed from future scans.", danger: true, confirmText: "Delete" })) { await api.del(`/custom-patterns/${p._id}`); load(); loadStats(); toast.success("Rule deleted"); } };
 
   const runTest = async () => {

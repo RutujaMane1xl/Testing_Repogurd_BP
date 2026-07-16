@@ -171,6 +171,21 @@ const GUIDES = {
       { t: "Use it to investigate who did what, and when." },
     ],
   },
+  "/repository-security": {
+    icon: "lock", title: "How Repository Security works",
+    bullets: [
+      { t: "Watches every connected GitHub repository in your organization for security problems. Each check runs independently and sends its own alert." },
+      { b: "Visibility change", t: "flags a repository that changes from Private to Public." },
+      { b: "Vulnerable dependencies", t: "flags known CVEs that GitHub Dependabot reports for a repository." },
+      { b: "Default branch", t: "flags a repository whose default branch isn't main." },
+      { b: "Schedule this check", t: "run a check on your own frequency, time and timezone — each check is scheduled separately.", perm: "manage:security" },
+      { b: "Always-on too", t: "checks also run in the background (visibility roughly every 15 minutes, dependencies hourly), so alerts arrive even between scheduled runs." },
+      { b: "Check now", t: "scan every repository immediately instead of waiting for the schedule.", perm: "manage:security" },
+      { b: "When you get email", t: "only when a check actually finds something — a clean run sends nothing. Each issue emails once, then stays quiet until it's resolved." },
+      { b: "The toggles", t: "ENABLED runs the check, EMAIL sends its alert, AUDIT records it in the audit log.", perm: "manage:security" },
+      { t: "Alerts are sent from the platform's configured email sender to your organization owner. You only ever see your own organization's repositories and events." },
+    ],
+  },
   "/team-access": {
     icon: "users", title: "How Team Access Audit works",
     bullets: [
@@ -191,9 +206,65 @@ const GUIDES = {
       { b: "Sync now", t: "lists every repository the account's token can see, refreshes each snapshot, and (for linked repos) detects added/removed collaborators, permission changes and Private → Public visibility flips. Removed repos are dropped.", perm: "manage:security" },
       { b: "Not-linked repos", t: "discovered on the account but not added to RepoGuard — their collaborators are fetched live from GitHub when you expand them; link them to store snapshots and get change alerts." },
       { b: "On a change", t: "adds an in-app notification, emails the organization owner and writes an audit-log entry — reusing the Team Access and Repository Security pipelines." },
+      { b: "Search by person", t: "type a collaborator's username, name or email to see every repository they have access to — across linked and not-linked repos. Also works from the all-organizations view, where each organization then shows how many of its repos that person is on." },
       { b: "Drill down", t: "expand an organization to see its repositories, then expand a repository to see the full collaborator table (name, @username, email, access, invitation status, dates)." },
       { b: "Server-side", t: "organizations, repositories and collaborators are each paginated on the server, so large accounts load one page at a time." },
       { t: "Each organization only sees its own connected GitHub account — super admins see every organization." },
+    ],
+  },
+  "/ip-security": {
+    icon: "lock", title: "How IP Security works",
+    bullets: [
+      { t: "Controls which IP addresses can reach your organization, and records every sign-in attempt." },
+      { b: "Blocked IPs", t: "deny access from a single address or a CIDR range." },
+      { b: "Whitelist", t: "always allow an address or CIDR range." },
+      { b: "Add a rule", t: "enter an IP or CIDR with a reason — leave Active on to enforce it straight away.", perm: "manage:security" },
+      { b: "Pause, don't delete", t: "switch a rule off to stop enforcing it while keeping it for later.", perm: "manage:security" },
+      { b: "Login Attempts", t: "review every sign-in — Success, Failed (wrong credentials) or Blocked (stopped by a rule)." },
+      { t: "IP addresses are masked on screen and appear in full only in the CSV export. Super admins are never blocked by a rule, and can create platform-wide rules that apply to every organization." },
+    ],
+  },
+  "/visitor-logs": {
+    icon: "activity", title: "How Visitor Logs work",
+    bullets: [
+      { t: "A platform-wide record of which pages people visit, across every organization and member." },
+      { b: "Range", t: "switch between 24 hours, 7 days and 30 days — it drives both the stats and the table." },
+      { b: "Session journey", t: "open a row to replay that session page by page, with the time spent on each." },
+      { b: "Top pages & devices", t: "see the most-visited pages and the device and browser mix." },
+      { b: "Filter & search", t: "narrow by organization, role or device, or search by email, IP or page." },
+      { t: "IP addresses are masked on screen, and logs expire automatically after 90 days." },
+    ],
+  },
+  "/notifications": {
+    icon: "bell", title: "How Notifications work",
+    bullets: [
+      { t: "Your own feed of system and scan activity — these are personal to you." },
+      { b: "Mark one read", t: "click any unread notification to mark it read." },
+      { b: "Mark all read", t: "clear every unread notification at once." },
+      { b: "Severity", t: "Info is routine, Warning is worth a look, Danger is a security issue to act on." },
+    ],
+  },
+  "/profile": {
+    icon: "users", title: "How your Profile works",
+    bullets: [
+      { t: "Your own account details, sign-in security and appearance settings." },
+      { b: "Contact information", t: "update your name, mobile, job title and timezone. Your email is managed by an administrator and can't be changed here." },
+      { b: "Change password", t: "confirm your current password, then set a new one of at least 8 characters." },
+      { b: "Preferences", t: "theme, accent colour, font size and density — saved to this browser only, not to your account." },
+      { b: "Reset guides", t: "brings back every \"How it works\" panel you've closed or collapsed." },
+      { b: "Recent activity", t: "your latest sign-ins and account changes, with the device and IP used." },
+    ],
+  },
+  "/support": {
+    icon: "mail", title: "How Support works",
+    bullets: [
+      { t: "Raise tickets and track them through to resolution, with a full conversation on each." },
+      { b: "New ticket", t: "describe the issue, then set a category and priority.", perm: "create:support" },
+      { b: "Open a ticket", t: "click any row to read the whole thread — opening it clears the unread badge." },
+      { b: "Reply", t: "continue the conversation on a ticket.", perm: "create:support" },
+      { b: "Status, priority & assignee", t: "change these from the ticket — each saves immediately.", perm: "edit:support" },
+      { b: "Delete a ticket", t: "permanently removes the ticket and every reply on it.", perm: "delete:support" },
+      { t: "Resolved tickets are locked — set the status back to Open to continue the conversation." },
     ],
   },
 };

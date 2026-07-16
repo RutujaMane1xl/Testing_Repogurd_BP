@@ -295,7 +295,7 @@ export default function GithubAudit() {
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="relative flex-1 min-w-[160px]">
           <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search repository or owner…"
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search repository, owner or collaborator username…"
             className="w-full bg-surface2 border border-line rounded-full pl-9 pr-4 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-brand/60" />
         </div>
         {isSuper && <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />}
