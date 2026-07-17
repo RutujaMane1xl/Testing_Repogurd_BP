@@ -24,7 +24,9 @@ export const impersonateStore = {
 //   development -> VITE_DEV_API_URL  (dev: "/api", proxied to the backend)
 //   production  -> VITE_PROD_API_URL (e.g. https://api.example.com/api)
 const APP_ENV = import.meta.env.VITE_APP_ENV || "development";
-const API_BASE =
+// Exported because OAuth needs a real full-page navigation to the API (the
+// browser must leave the SPA and land on Google), not an in-app fetch.
+export const API_BASE =
   (APP_ENV === "production"
     ? import.meta.env.VITE_PROD_API_URL
     : import.meta.env.VITE_DEV_API_URL) || "/api";

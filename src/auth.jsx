@@ -60,6 +60,20 @@ export function AuthProvider({ children }) {
     applyAuth(data);
   };
 
+  // Adopt a session issued elsewhere — currently the Google SSO callback, which
+  // hands the token back in the URL fragment. The token is already signed by the
+  // API; /auth/me is what actually proves it and loads the org context.
+  const loginWithToken = async (token) => {
+    tokenStore.set(token);
+    try {
+      applyAuth(await api.get("/auth/me"));
+    } catch (e) {
+      tokenStore.clear();
+      orgStore.clear();
+      throw e;
+    }
+  };
+
   const register = async (payload) => {
     const data = await api.post("/auth/register", payload);
     tokenStore.set(data.token);
@@ -125,7 +139,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthCtx.Provider value={{ user, organizations, activeOrg, loading, login, register, acceptInvite, logout, switchOrg, startImpersonation, stopImpersonation, isImpersonating, impersonatedOrg, updateUser, can }}>
+    <AuthCtx.Provider value={{ user, organizations, activeOrg, loading, login, loginWithToken, register, acceptInvite, logout, switchOrg, startImpersonation, stopImpersonation, isImpersonating, impersonatedOrg, updateUser, can }}>
       {children}
     </AuthCtx.Provider>
   );

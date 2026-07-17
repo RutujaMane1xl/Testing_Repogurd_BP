@@ -212,6 +212,18 @@ const GUIDES = {
       { t: "Each organization only sees its own connected GitHub account — super admins see every organization." },
     ],
   },
+  "/google-sso": {
+    icon: "lock", title: "How Google SSO works",
+    bullets: [
+      { t: "One Google OAuth app serves the whole platform — you configure it here, once, and every organization signs in through it." },
+      { b: "Enable", t: "turns \"Sign in with Google\" on for every organization's login page. It stays hidden until both credentials are saved." },
+      { b: "Client ID & Secret", t: "from Google Cloud Console → APIs & Services → Credentials. The secret is encrypted at rest and never sent back to your browser — leave it blank to keep the stored one." },
+      { b: "Redirect URI", t: "copy it into your Google OAuth client exactly, or sign-in fails with redirect_uri_mismatch." },
+      { b: "Test connection", t: "asks Google whether it accepts your Client ID and Secret, without needing a real sign-in." },
+      { t: "Google only proves who someone is — it never creates accounts. An email with no RepoGuard account is refused, and every change here is written to the Audit Log." },
+      { t: "This page is Super Admin only. Organizations can use Google sign-in but can never see or change it." },
+    ],
+  },
   "/ip-security": {
     icon: "lock", title: "How IP Security works",
     bullets: [
