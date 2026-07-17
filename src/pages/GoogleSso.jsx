@@ -142,11 +142,25 @@ export default function GoogleSso() {
                 </p>
               </Field>
 
-              <Field label="Authorized redirect URI" hint="Paste this into your Google OAuth client's Authorized redirect URIs. It must match exactly.">
+              <Field label="Authorized redirect URI">
                 <div className="flex gap-2">
                   <input className={`${inputCls(false)} font-mono text-xs`} readOnly value={cfg.redirectUri} onFocus={(e) => e.target.select()} />
                   <button type="button" className="btn-ghost text-xs shrink-0" onClick={copyUri}>{copied ? "Copied!" : "Copy"}</button>
                 </div>
+                <p className="text-[11px] text-muted mt-1 flex items-center gap-1.5 flex-wrap">
+                  <Badge tone={cfg.environment === "production" ? "green" : "slate"}>{cfg.environment}</Badge>
+                  <span>Paste this into your Google OAuth client's Authorized redirect URIs — it must match exactly.</span>
+                </p>
+                {/* A localhost callback in production can never work: Google has
+                    to reach this URL from the user's browser. */}
+                {cfg.environment === "production" && cfg.redirectUriLocal && (
+                  <p className="text-[11px] text-danger mt-1.5">
+                    ⚠ This points at localhost but you're running in production — Google can't reach it. Set <span className="font-mono">PROD_API_URL</span> to your public API domain and restart.
+                  </p>
+                )}
+                <p className="text-[11px] text-muted mt-1">
+                  Comes from <span className="font-mono">{cfg.environment === "production" ? "PROD_API_URL" : "DEV_API_URL"}</span>. Development and production have different URIs — register <b className="text-dim">both</b> in Google so one client works for each.
+                </p>
               </Field>
 
               <div className="rounded-lg border border-warn/35 bg-warn/8 p-3 text-[12.5px] text-warn leading-relaxed">
