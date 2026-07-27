@@ -17,6 +17,7 @@ import Notifications from "./pages/Notifications.jsx";
 import Settings from "./pages/Settings.jsx";
 import Profile from "./pages/Profile.jsx";
 import CustomPatterns from "./pages/CustomPatterns.jsx";
+import FormValidationAudit from "./pages/FormValidationAudit.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
 import Register from "./pages/Register.jsx";
 import AcceptInvite from "./pages/AcceptInvite.jsx";
@@ -24,6 +25,8 @@ import ForgotPassword from "./pages/ForgotPassword.jsx";
 import ResetPassword from "./pages/ResetPassword.jsx";
 import Members from "./pages/Members.jsx";
 import OrganizationSettings from "./pages/OrganizationSettings.jsx";
+import AiSettings from "./pages/AiSettings.jsx";
+import AiUsage from "./pages/AiUsage.jsx";
 import Platform from "./pages/Platform.jsx";
 import EmailLogs from "./pages/EmailLogs.jsx";
 import EmailPreferences from "./pages/EmailPreferences.jsx";
@@ -55,6 +58,7 @@ export default function App() {
         <Route path="/projects" element={<Projects />} />
         <Route path="/projects/:id" element={<ProjectDetail />} />
         <Route path="/repositories" element={<Repositories />} />
+        <Route path="/form-validation-audit" element={<FormValidationAudit />} />
         <Route path="/schedules" element={<Schedules />} />
         <Route path="/scans" element={<Scans />} />
         <Route path="/scans/:id" element={<ScanDetail />} />
@@ -68,6 +72,8 @@ export default function App() {
         <Route path="/audit" element={<AuditLog />} />
         <Route path="/members" element={<Members />} />
         <Route path="/organization" element={<OrganizationSettings />} />
+        <Route path="/ai-settings" element={<AiSettings />} />
+        <Route path="/ai-usage" element={<AiUsage />} />
         <Route path="/platform" element={<Platform />} />
         <Route path="/email-logs" element={<EmailLogs />} />
         <Route path="/email-preferences" element={<EmailPreferences />} />

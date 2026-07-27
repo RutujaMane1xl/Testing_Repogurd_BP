@@ -41,7 +41,7 @@ function GoogleMark() {
 export default function Login() {
   const { login, loginWithToken, user } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState("admin@example.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [errors, setErrors] = useState({});

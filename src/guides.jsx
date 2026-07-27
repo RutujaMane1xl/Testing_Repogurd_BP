@@ -50,6 +50,41 @@ const GUIDES = {
       { b: "Review findings", t: "open results to triage by severity and status.", perm: "view:bugs" },
     ],
   },
+  "/form-validation-audit": {
+    icon: "check", title: "How the Form Validation Audit works",
+    bullets: [
+      { t: "It scans your connected repositories and lists every form field, comparing its frontend (browser) validation against its backend (server) validation." },
+      { b: "Run a scan", t: "pick a project and one or more repositories, then scan to detect the forms across your code.", perm: "manage:form_validation_audit" },
+      { b: "Schedule audits", t: "open Scheduled audits to run the audit automatically (e.g. nightly) — each run updates the report and emails the PDF.", perm: "manage:form_validation_audit" },
+      { b: "Frontend vs backend", t: "each field shows the browser-form validation (blue) beside the server / API validation (violet), with the rules and error messages used." },
+      { b: "Spot the gaps", t: "a field validated only on the frontend is flagged — the client can be bypassed, so the backend needs the same checks." },
+      { b: "Standard validation", t: "for each input type (email, password, URL…) it recommends the standard rules and shows what to add or strengthen." },
+      { b: "AI fix prompt", t: "generate a ready-to-use prompt for one or many forms, copy or download it, and give it to Claude to apply the fixes." },
+      { b: "Filter & clean up", t: "filter by project, repository or severity, and bulk-delete forms from the report.", perm: "manage:form_validation_audit" },
+      { t: "Read-only — RepoGuard never edits your code, and each organisation sees only its own data." },
+    ],
+  },
+  "/ai-usage": {
+    icon: "activity", title: "How AI Cost & Usage works",
+    bullets: [
+      { t: "It tracks every AI request RepoGuard makes on your behalf (today: the Form Validation Audit fix prompt) and turns token counts into an estimated cost." },
+      { b: "Spend & tokens", t: "the tiles show total spend, tokens used, requests and the projected run-rate for the period you pick (7 / 30 / 90 days)." },
+      { b: "By provider & model", t: "see how spend splits across Anthropic, OpenAI, Google and Azure, and which models cost the most." },
+      { b: "Per user & per project", t: "the breakdown table attributes usage to each team member and each project — switch tabs to compare." },
+      { b: "Model performance", t: "the By model tab adds average latency and success rate alongside cost." },
+      { b: "Export", t: "download the current view as PDF, Excel or CSV for finance or reporting." },
+      { t: "Read-only, and org-isolated — each organisation sees only its own AI usage. Costs are estimates from published provider pricing." },
+    ],
+    super: {
+      title: "How platform AI Cost & Usage works",
+      bullets: [
+        { t: "Monitor AI spend, tokens and model performance across organisations." },
+        { b: "By organisation", t: "in the All organisations view, the breakdown compares spend, tokens and requests for each tenant — click Open to drill into one." },
+        { b: "Pick an organisation", t: "use the Organisation filter to scope the whole page to one tenant, or view the platform total." },
+        { t: "Read-only, and isolated — you oversee AI cost across the platform; organisations manage their own AI keys and see only their own data." },
+      ],
+    },
+  },
   "/schedules": {
     icon: "schedule", title: "How Schedules work",
     bullets: [

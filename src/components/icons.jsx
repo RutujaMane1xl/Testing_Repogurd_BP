@@ -27,6 +27,7 @@ const PATHS = {
   activity: <><path d="M3 12h4l3 8 4-16 3 8h4" /></>,
   link: <><path d="M9 15l6-6M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1" /></>,
   folderOpen: <><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2H3z" /><path d="M3 9h18l-2 9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z" /></>,
+  file: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6" /></>,
   chevronRight: <><path d="M9 6l6 6-6 6" /></>,
   chevronDown: <><path d="M6 9l6 6 6-6" /></>,
   chevronUp: <><path d="M6 15l6-6 6 6" /></>,

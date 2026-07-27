@@ -24,6 +24,7 @@ const NAV = [
   { group: "Workspace", items: [
     { to: "/projects", label: "Projects", icon: "projects", perm: "view:projects", tour: "projects" },
     { to: "/repositories", label: "Repositories", icon: "repo", perm: "view:repositories", tour: "repositories" },
+    { to: "/form-validation-audit", label: "Form Validation Audit", icon: "check", perm: ["view:form_validation_audit", "view:repositories"] },
     { to: "/schedules", label: "Schedules", icon: "schedule", perm: "view:schedules", tour: "schedules" },
     { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports", tour: "scans" },
     { to: "/bugs", label: "Bugs", icon: "bug", perm: "view:bugs", tour: "bugs" },
@@ -41,6 +42,8 @@ const NAV = [
   { group: "Organization", items: [
     { to: "/members", label: "Organization Members", icon: "users", perm: "view:members" },
     { to: "/organization", label: "Plan & Billing", icon: "reports", perm: "view:billing" },
+    { to: "/ai-settings", label: "AI Assistant", icon: "command", perm: "manage:organization" },
+    { to: "/ai-usage", label: "AI Cost & Usage", icon: "activity", perm: ["view:ai_usage", "manage:organization"] },
   ]},
   { group: "Communication", items: [
     { to: "/support", label: "Support Tickets", icon: "lifebuoy", perm: "view:support", tour: "support" },
@@ -63,8 +66,8 @@ const CRUMB = {
   "/": "Dashboard", "/reports": "Reports", "/projects": "Projects", "/repositories": "Repositories",
   "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "System Users",
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
-  "/custom-patterns": "Custom Patterns", "/audit": "Audit Log",
-  "/members": "Organization Members", "/organization": "Plan & Billing", "/platform": "All Organizations", "/email-logs": "Email Logs",
+  "/custom-patterns": "Custom Patterns", "/audit": "Audit Log", "/form-validation-audit": "Form Validation Audit",
+  "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
   "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO",
 };
@@ -162,7 +165,8 @@ export default function Layout() {
           {NAV.map((section) => {
             if (section.superOnly && !effectiveSuper) return null;
             const items = section.items.filter(
-              (i) => (!i.superOnly || effectiveSuper) && (!i.perm || can(i.perm))
+              // `perm` may be a string, or an array (visible if the user has ANY of them).
+              (i) => (!i.superOnly || effectiveSuper) && (!i.perm || (Array.isArray(i.perm) ? i.perm.some(can) : can(i.perm)))
             );
             if (!items.length) return null;
             // Collapsing applies only when labels are visible (not in the icon rail).
