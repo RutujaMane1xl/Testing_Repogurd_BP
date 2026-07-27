@@ -305,6 +305,7 @@ export default function FormValidationAudit() {
   const [selected, setSelected] = useState(new Set());
   const [dropOpen, setDropOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [scanResult, setScanResult] = useState(null); // last scan's per-repo result (failures / truncation)
   const pollRef = useRef(null);
   const dropRef = useRef(null);
   // Toolbar repository filter (multi-select, scoped to the chosen project).
@@ -424,8 +425,10 @@ export default function FormValidationAudit() {
       if (s?.running) { pollRef.current = setTimeout(poll, 2500); }
       else {
         setScanning(false);
+        setScanResult(s || null);
         if (s?.error) toast.error("Scan failed", s.error);
-        else toast.success("Scan complete", `${num(s?.forms)} forms, ${num(s?.fields)} fields detected.`);
+        else if (s?.failed?.length) toast.error("Scan finished with problems", `${s.failed.length} repositor${s.failed.length === 1 ? "y" : "ies"} could not be scanned — your existing data was kept.`);
+        else toast.success("Scan complete", `${num(s?.forms)} forms, ${num(s?.fields)} fields detected.${s?.truncated?.length ? " Some large repos were partially scanned." : ""}`);
         setReloadKey((k) => k + 1);
       }
     }).catch(() => setScanning(false));
@@ -436,6 +439,7 @@ export default function FormValidationAudit() {
     try {
       await api.post("/form-audit/rescan", { project: scanProject || undefined, repositories: [...selected] });
       setScanning(true);
+      setScanResult(null); // clear any previous result panel
       toast.success("Scan started", "Scanning the selected repositories; this may take a minute.");
       pollRef.current = setTimeout(poll, 2500);
     } catch (e) { toast.error("Scan failed", e.message); }
@@ -561,6 +565,46 @@ export default function FormValidationAudit() {
         </div>
       </div>
       )}
+
+      {/* ---------- Scan result — per-repo outcome + data-safety notice ---------- */}
+      {!isSuper && scanResult && (scanResult.failed?.length || scanResult.truncated?.length) ? (
+        scanResult.failed?.length ? (
+          <div className="card card-pad mb-5" style={{ borderLeft: "3px solid rgb(var(--c-warn))" }}>
+            <div className="flex items-start gap-3">
+              <div className="w-7 h-7 rounded-lg grid place-items-center bg-warn/20 text-warn font-black shrink-0">!</div>
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-ink text-[13.5px]">
+                  Scan finished with problems — {scanResult.scanned?.length || 0} of {(scanResult.scanned?.length || 0) + scanResult.failed.length} repositories scanned
+                </p>
+                <div className="mt-2 flex flex-col gap-1.5">
+                  {(scanResult.scanned || []).map((n) => (
+                    <div key={n} className="flex items-center gap-2 text-[12.5px]"><span className="text-ok font-bold">✓</span><b className="text-ink">{n}</b><span className="text-muted">scanned</span></div>
+                  ))}
+                  {scanResult.failed.map((f) => (
+                    <div key={f.name} className="flex items-center gap-2 text-[12.5px]"><span className="text-danger font-bold">✕</span><b className="text-ink">{f.name}</b><span className="text-danger">{f.error}</span></div>
+                  ))}
+                </div>
+                {scanResult.keptProjects?.length ? (
+                  <div className="mt-2.5 flex items-start gap-2 bg-ok/8 border border-ok/25 rounded-lg px-3 py-2 text-[12px] text-dim">
+                    <Icon name="lock" className="w-4 h-4 text-ok shrink-0 mt-0.5" />
+                    <span>Your existing audit for <b className="text-ink">{scanResult.keptProjects.join(", ")}</b> was kept — RepoGuard did not overwrite it with a partial result. Fix the repository access and rescan.</span>
+                  </div>
+                ) : null}
+                {scanResult.truncated?.length ? (
+                  <p className="mt-2 text-[12px] text-warn">Large repository: only the first 6,000 files were scanned for {scanResult.truncated.join(", ")} — a few forms may be missing.</p>
+                ) : null}
+              </div>
+              <button onClick={() => setScanResult(null)} className="text-muted hover:text-ink shrink-0" title="Dismiss"><Icon name="x" className="w-4 h-4" /></button>
+            </div>
+          </div>
+        ) : (
+          <div className="card card-pad mb-5 flex items-start gap-3" style={{ borderLeft: "3px solid rgb(var(--c-warn))" }}>
+            <div className="w-7 h-7 rounded-lg grid place-items-center bg-warn/20 text-warn font-black shrink-0">!</div>
+            <p className="flex-1 text-[12.5px] text-dim"><b className="text-ink">Scan complete — with a note.</b> {scanResult.truncated.join(", ")} {scanResult.truncated.length === 1 ? "is" : "are"} large: only the first 6,000 code files were scanned, so a few forms may be missing. Narrow the scan to fewer repositories if needed.</p>
+            <button onClick={() => setScanResult(null)} className="text-muted hover:text-ink shrink-0" title="Dismiss"><Icon name="x" className="w-4 h-4" /></button>
+          </div>
+        )
+      ) : null}
 
       {/* ---------- Scheduled audits (recurring) ---------- */}
       <FormAuditSchedules projects={projects} repos={repos} orgParam={orgParam} isSuper={isSuper} />
