@@ -55,6 +55,7 @@ const NAV = [
     { to: "/users", label: "System Users", icon: "users" },
     { to: "/maintenance", label: "Maintenance", icon: "pause" },
     { to: "/google-sso", label: "Google SSO", icon: "lock" },
+    { to: "/data-platforms", label: "Data Platforms", icon: "globe" },
     { to: "/settings", label: "Settings", icon: "settings" },
   ]},
   { group: "Account", items: [
@@ -69,7 +70,7 @@ const CRUMB = {
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log", "/form-validation-audit": "Form Validation Audit",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
-  "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO",
+  "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO", "/data-platforms": "Data Platforms",
 };
 
 export default function Layout() {

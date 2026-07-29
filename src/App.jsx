@@ -38,6 +38,7 @@ import TeamAccess from "./pages/TeamAccess.jsx";
 import GithubAudit from "./pages/GithubAudit.jsx";
 import Maintenance from "./pages/Maintenance.jsx";
 import GoogleSso from "./pages/GoogleSso.jsx";
+import DataPlatforms from "./pages/DataPlatforms.jsx";
 
 export default function App() {
   return (
@@ -85,6 +86,7 @@ export default function App() {
         <Route path="/github-audit" element={<GithubAudit />} />
         <Route path="/maintenance" element={<Maintenance />} />
         <Route path="/google-sso" element={<GoogleSso />} />
+        <Route path="/data-platforms" element={<DataPlatforms />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
