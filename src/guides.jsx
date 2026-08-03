@@ -52,6 +52,7 @@ const GUIDES = {
   },
   "/form-validation-audit": {
     icon: "check", title: "How the Form Validation Audit works",
+    pdf: { href: "/guides/form-validation-audit-user-guide.pdf", label: "Download the full user guide (PDF)" },
     bullets: [
       { t: "It scans your connected repositories and lists every form field, comparing its frontend (browser) validation against its backend (server) validation." },
       { b: "Run a scan", t: "pick a project and one or more repositories, then scan to detect the forms across your code.", perm: "manage:form_validation_audit" },
@@ -87,6 +88,7 @@ const GUIDES = {
   },
   "/database-advisor": {
     icon: "braces", title: "How the Database Advisor works",
+    pdf: { href: "/guides/database-advisor-user-guide.pdf", label: "Download the full user guide (PDF)" },
     bullets: [
       { t: "It scans your connected repositories' code — Mongoose, Prisma, Sequelize, raw SQL and Django/SQLAlchemy — and suggests the MongoDB and PostgreSQL / SQL indexes your queries need. It never touches your live database." },
       { b: "Run a scan", t: "pick a project and one or more repositories, then scan to analyse their code.", perm: "manage:database_advisor" },
@@ -396,14 +398,21 @@ export function HowItWorks() {
         </div>
       </div>
       {!collapsed && (
-        <ul className="bg-surface px-5 py-3 space-y-1">
-          {bullets.map((bl, i) => (
-            <li key={i} className="relative pl-4 text-[13px] text-dim leading-relaxed">
-              <span className="absolute left-0 top-[9px] w-1 h-1 rounded-full bg-muted" />
-              {bl.b && <b className="text-ink font-medium">{bl.b}</b>}{bl.b ? " — " : ""}{bl.t}
-            </li>
-          ))}
-        </ul>
+        <div className="bg-surface px-5 py-3">
+          <ul className="space-y-1">
+            {bullets.map((bl, i) => (
+              <li key={i} className="relative pl-4 text-[13px] text-dim leading-relaxed">
+                <span className="absolute left-0 top-[9px] w-1 h-1 rounded-full bg-muted" />
+                {bl.b && <b className="text-ink font-medium">{bl.b}</b>}{bl.b ? " — " : ""}{bl.t}
+              </li>
+            ))}
+          </ul>
+          {g.pdf && (
+            <a href={g.pdf.href} download className="inline-flex items-center gap-2 mt-3 text-[12.5px] font-semibold text-brand border border-brand/30 rounded-lg px-3 py-1.5 hover:bg-brand/10">
+              <Icon name="download" className="w-3.5 h-3.5" /> {g.pdf.label || "Download user guide (PDF)"}
+            </a>
+          )}
+        </div>
       )}
     </div>
   );
