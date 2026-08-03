@@ -3,6 +3,7 @@ import { api, qs } from "../api.js";
 import { PageHeader, Card, Badge, Modal, Field, Select, Spinner, EmptyState, ErrorText, useToast, useConfirm, validateRequired, inputCls, RequiredMark } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
+import { useAuth } from "../auth.jsx";
 
 // Ready-made regex patterns for the inline generator (one click fills the field).
 const REGEX_PRESETS = {
@@ -170,6 +171,9 @@ export default function CustomPatterns() {
       <PageHeader title="Custom Patterns"
         subtitle="Define your own scanning rules across any category. Each rule can set severity, auto-bug creation, notifications and file exclusions."
         actions={<button className="btn-primary" onClick={openCreate}><Icon name="plus" className="w-4 h-4" /> New Rule</button>} />
+
+      {/* per-org file-type skip-list for the scanner */}
+      <ScanExclusions />
 
       {/* category summary strip — counts across all rules; click to filter */}
       {stats && stats.total > 0 && (
@@ -407,5 +411,107 @@ export default function CustomPatterns() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Skip file types from scanning — a per-organisation list of file extensions
+ * the security scanner ignores (e.g. ".md" docs that trip false positives).
+ * Org-isolated: stored on the organisation, only affects this org's scans.
+ * ------------------------------------------------------------------------- */
+const EXT_PRESETS = [".txt", ".csv", ".rst", ".log", ".mdx", ".adoc"];
+const cleanExt = (v) => {
+  const e = "." + String(v || "").trim().toLowerCase().replace(/^\.+/, "");
+  return /^\.[a-z0-9]{1,12}$/.test(e) ? e : "";
+};
+
+function ScanExclusions() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [exts, setExts] = useState(null); // null = loading
+  const [input, setInput] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api.get("/custom-patterns/scan-exclusions").then((r) => setExts(r?.extensions || [])).catch(() => setExts([]));
+  }, []);
+
+  // The list is a per-org setting; super admins manage patterns globally, not a
+  // single org's skip-list, so the card is for org members only.
+  if (user?.isSuperAdmin) return null;
+
+  const add = (raw) => {
+    const e = cleanExt(raw);
+    if (!e) { if (raw.trim()) toast.error("Invalid extension", "Use letters/numbers only, e.g. .md"); return; }
+    setExts((cur) => (cur.includes(e) ? cur : [...cur, e]));
+    setInput("");
+  };
+  const remove = (e) => setExts((cur) => cur.filter((x) => x !== e));
+  const onKey = (ev) => {
+    if (ev.key === "Enter" || ev.key === ",") { ev.preventDefault(); add(input); }
+    else if (ev.key === "Backspace" && !input && exts?.length) remove(exts[exts.length - 1]);
+  };
+  const save = async () => {
+    setSaving(true);
+    try {
+      const r = await api.put("/custom-patterns/scan-exclusions", { extensions: exts });
+      setExts(r?.extensions || []);
+      toast.success("Saved", "These file types will be skipped on new scans.");
+    } catch (e) { toast.error("Save failed", e.message); } finally { setSaving(false); }
+  };
+
+  return (
+    <Card className="mb-4">
+      <div className="flex items-center gap-2.5">
+        <span className="w-8 h-8 rounded-lg grid place-items-center bg-brand/15 text-brand shrink-0"><Icon name="file" className="w-4 h-4" /></span>
+        <h3 className="font-semibold text-ink">Skip file types from scanning</h3>
+      </div>
+      <p className="text-[12.5px] text-dim mt-2">
+        Choose file extensions the scanner should <b className="text-ink">skip</b> for this organisation. Files with these
+        extensions are never read during a scan — useful for documentation like Markdown (<code>.md</code>) that often
+        contains example keys and creates false findings.
+      </p>
+
+      {exts === null ? (
+        <div className="mt-3"><Spinner className="w-4 h-4" /></div>
+      ) : (
+        <>
+          <label className="label mt-4">Extensions to skip</label>
+          <div className="flex flex-wrap items-center gap-2 bg-surface2 border border-line rounded-lg px-2.5 py-2 min-h-[46px]">
+            {exts.map((e) => (
+              <span key={e} className="inline-flex items-center gap-1.5 bg-brand/15 border border-brand/35 text-ink rounded-md px-2 py-0.5 font-mono text-[12.5px] font-bold">
+                {e}
+                <button className="text-muted hover:text-ink" onClick={() => remove(e)}><Icon name="x" className="w-3 h-3" /></button>
+              </span>
+            ))}
+            <input className="flex-1 min-w-[150px] bg-transparent outline-none text-sm font-mono text-ink placeholder:font-sans"
+              value={input} onChange={(ev) => setInput(ev.target.value)} onKeyDown={onKey} onBlur={() => input.trim() && add(input)}
+              placeholder="Type an extension and press Enter — e.g. .txt" />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            <span className="text-[11.5px] text-muted">Quick add:</span>
+            {EXT_PRESETS.filter((e) => !exts.includes(e)).map((e) => (
+              <button key={e} onClick={() => add(e)} className="font-mono text-[12px] text-dim border border-dashed border-line2 rounded-full px-2.5 py-0.5 hover:border-brand hover:text-ink">
+                <span className="text-muted mr-0.5">+</span>{e}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-start gap-2.5 bg-surface2 border border-line rounded-xl px-3.5 py-3 mt-4 text-[12.5px] text-dim" style={{ borderLeft: "3px solid rgb(var(--c-ok))" }}>
+            <Icon name="shield" className="w-4 h-4 text-ok shrink-0 mt-0.5" />
+            <span><b className="text-ink">Each organisation's data is isolated.</b> This skip-list belongs to <b className="text-ink">your organisation only</b> — it never affects any other organisation's scans, and each organisation keeps its own list.</span>
+          </div>
+          <p className="text-[11.5px] text-muted mt-2.5 flex items-start gap-2">
+            <Icon name="alert" className="w-3.5 h-3.5 text-info shrink-0 mt-0.5" />
+            <span>Applies to <b className="text-dim">new scans</b>. Binary files and anything in your repository's <code>.gitignore</code> are already skipped automatically.</span>
+          </p>
+
+          <div className="flex justify-end mt-4 pt-3 border-t border-line">
+            <button className="btn-primary" onClick={save} disabled={saving}>{saving ? <Spinner /> : "Save exclusions"}</button>
+          </div>
+        </>
+      )}
+    </Card>
   );
 }

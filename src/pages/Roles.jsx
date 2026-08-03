@@ -103,6 +103,13 @@ export default function Roles() {
                 ))}
               </div>
             </div>
+            <div className="rounded-lg border border-line bg-surface2 p-3">
+              <p className="text-xs font-bold text-ink mb-2">Database Advisor permissions</p>
+              <ul className="space-y-1.5 text-xs text-dim">
+                <li className="flex gap-2"><span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-info/15 text-info">View database advisor</span> Open the Database Advisor page and read this organization's index suggestions. No changes.</li>
+                <li className="flex gap-2"><span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-brand/15 text-brand">Manage database advisor</span> Everything View can do, plus run a scan and mark suggestions resolved / skipped / delete.</li>
+              </ul>
+            </div>
             <ErrorText>{error}</ErrorText>
           </div>
         )}

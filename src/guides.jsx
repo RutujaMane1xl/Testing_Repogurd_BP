@@ -85,6 +85,17 @@ const GUIDES = {
       ],
     },
   },
+  "/database-advisor": {
+    icon: "braces", title: "How the Database Advisor works",
+    bullets: [
+      { t: "It scans your connected repositories' code — Mongoose, Prisma, Sequelize, raw SQL and Django/SQLAlchemy — and suggests the MongoDB and PostgreSQL / SQL indexes your queries need. It never touches your live database." },
+      { b: "Run a scan", t: "pick a project and one or more repositories, then scan to analyse their code.", perm: "manage:database_advisor" },
+      { b: "Index suggestions", t: "for each collection or table, the exact index to add — schema.index() for Mongo, CREATE INDEX for SQL — chosen by the ESR rule (equality, then sort, then range)." },
+      { b: "Query findings", t: "N+1 queries, unanchored regex searches, unbounded finds and data-modelling issues, with the fix." },
+      { b: "Declared indexes", t: "the indexes already in your code, compared against the queries found — so you can see what's covered." },
+      { t: "Read-only, and org-isolated — each organisation sees only its own scans; RepoGuard never edits your code." },
+    ],
+  },
   "/schedules": {
     icon: "schedule", title: "How Schedules work",
     bullets: [
