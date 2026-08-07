@@ -59,6 +59,10 @@ const NAV = [
     { to: "/data-platforms", label: "Data Platforms", icon: "globe" },
     { to: "/settings", label: "Settings", icon: "settings" },
   ]},
+  { group: "Explore", items: [
+    // No `perm` → visible to every role (super admin, owner, custom roles, member).
+    { to: "/our-other-products", label: "Our Other Products", icon: "grip" },
+  ]},
   { group: "Account", items: [
     { to: "/profile", label: "My Profile", icon: "user" }, // no perm — everyone
   ]},
@@ -70,7 +74,7 @@ const CRUMB = {
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log", "/form-validation-audit": "Form Validation Audit", "/database-advisor": "Database Advisor",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",
-  "/profile": "My Profile", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
+  "/profile": "My Profile", "/our-other-products": "Our Other Products", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
   "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO", "/data-platforms": "Data Platforms",
 };
 

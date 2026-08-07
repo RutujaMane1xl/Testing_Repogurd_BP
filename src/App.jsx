@@ -40,6 +40,7 @@ import GithubAudit from "./pages/GithubAudit.jsx";
 import Maintenance from "./pages/Maintenance.jsx";
 import GoogleSso from "./pages/GoogleSso.jsx";
 import DataPlatforms from "./pages/DataPlatforms.jsx";
+import OurOtherProducts from "./pages/OurOtherProducts.jsx";
 
 export default function App() {
   return (
@@ -90,6 +91,7 @@ export default function App() {
         <Route path="/google-sso" element={<GoogleSso />} />
         <Route path="/data-platforms" element={<DataPlatforms />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/our-other-products" element={<OurOtherProducts />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
