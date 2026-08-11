@@ -15,7 +15,7 @@ const initials = (s = "?") => s.trim().slice(0, 2).toUpperCase();
 const empty = { email: "", role: "", isOwner: false, organization: "" };
 
 export default function Members() {
-  const { can } = useAuth();
+  const { can, user, startViewAs } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
   // Super admins default to "All organizations" here too.
@@ -128,6 +128,33 @@ export default function Members() {
         return <span className="text-dim">{m.role?.name || "—"}</span>;
       } },
     { key: "status", header: "Status", sortable: true, render: (m) => <Badge tone={STATUS_TONE[m.status] || "slate"}>{m.status}</Badge> },
+    // Read-only "view as". The button is hidden for members who cannot be
+    // viewed, but every one of those cases is re-checked on the server — hiding
+    // it is a convenience, not the control.
+    ...(can("manage:impersonation")
+      ? [{
+          key: "viewAs",
+          header: "",
+          render: (m) => {
+            const target = m.user?._id || m.user;
+            const blocked =
+              m.isOwner ? "Owner" :
+              m.user?.isSuperAdmin ? "Super admin" :
+              m.status !== "active" ? "Not active" :
+              String(target) === String(user?._id) ? "You" : null;
+            if (blocked) return <span className="text-[11px] text-muted">{blocked}</span>;
+            return (
+              <button
+                onClick={() => viewAsMember(m)}
+                className="px-2.5 py-1.5 rounded-lg bg-surface border border-line text-dim text-xs font-semibold hover:text-ink inline-flex items-center gap-1.5"
+                title="See the app as this member (read-only)"
+              >
+                <Icon name="eye" className="w-3.5 h-3.5" /> View as
+              </button>
+            );
+          },
+        }]
+      : []),
   ];
 
   const toolbar = (
@@ -155,6 +182,20 @@ export default function Members() {
       <button onClick={() => setFilters({ role: "", status: "" })} className="text-xs text-muted hover:text-ink ml-1">Clear all</button>
     </>
   ) : null;
+
+  const viewAsMember = async (m) => {
+    const ok = await confirm({
+      title: `View the app as ${m.user?.name || "this member"}?`,
+      message: "You will see exactly what they see. The session is read-only, lasts 30 minutes, and is recorded in the audit log.",
+      confirmText: "Start viewing",
+    });
+    if (!ok) return;
+    try {
+      await startViewAs(m.user?._id || m.user); // reloads on success
+    } catch (e) {
+      toast.error("Could not start", e.message);
+    }
+  };
 
   const openInvite = () => { setForm({ ...empty, organization: org !== "all" ? org : "" }); setError(""); setErrors({}); setOpen(true); };
 

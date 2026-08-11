@@ -121,7 +121,34 @@ export function AuthProvider({ children }) {
     window.location.assign("/");
   };
 
+  // "View as" (support): browse the app as another member, read-only. Distinct
+  // from org impersonation above — this swaps the TOKEN for a short-lived one
+  // whose `act` claim names the real actor, so the server always knows who is
+  // genuinely here. A hard reload follows so every page refetches as that user.
+  const startViewAs = async (userId) => {
+    const res = await api.post("/impersonation/start", { userId });
+    tokenStore.set(res.token);
+    window.location.assign("/");
+  };
+  const stopViewAs = async () => {
+    try {
+      const res = await api.post("/impersonation/stop");
+      tokenStore.set(res.token); // a fresh token for the real actor
+    } catch {
+      // If stop fails the view-as token still expires on its own; falling back
+      // to a clean logout is safer than leaving the user stuck inside it.
+      tokenStore.clear();
+      orgStore.clear();
+      impersonateStore.clear();
+    }
+    window.location.assign("/");
+  };
+
   const updateUser = (patch) => setUser((u) => ({ ...u, ...patch }));
+
+  // Set from GET /auth/me when the caller is inside a view-as session.
+  const viewAs = user?.viewAs || null;
+  const isViewingAs = !!viewAs;
 
   const isImpersonating = !!user?.isSuperAdmin && !!impersonating;
   const impersonatedOrg = isImpersonating ? organizations.find((o) => String(o._id) === String(impersonating)) || null : null;
@@ -133,13 +160,16 @@ export function AuthProvider({ children }) {
   // so those actions are denied (keep this in sync with the backend list).
   const can = (perm) => {
     if (!user) return false;
-    if (isImpersonating) return typeof perm === "string" && perm.startsWith("view:");
+    // Both impersonation modes are read-only, so only view permissions pass.
+    // This runs BEFORE the "*" wildcard on purpose — an owner being viewed must
+    // not hand write access to whoever is viewing them.
+    if (isImpersonating || isViewingAs) return typeof perm === "string" && perm.startsWith("view:");
     if (user.isSuperAdmin && SUPERADMIN_DENIED.has(perm)) return false;
     return user.permissions?.includes("*") || user.permissions?.includes(perm);
   };
 
   return (
-    <AuthCtx.Provider value={{ user, organizations, activeOrg, loading, login, loginWithToken, register, acceptInvite, logout, switchOrg, startImpersonation, stopImpersonation, isImpersonating, impersonatedOrg, updateUser, can }}>
+    <AuthCtx.Provider value={{ user, organizations, activeOrg, loading, login, loginWithToken, register, acceptInvite, logout, switchOrg, startImpersonation, stopImpersonation, isImpersonating, impersonatedOrg, startViewAs, stopViewAs, isViewingAs, viewAs, updateUser, can }}>
       {children}
     </AuthCtx.Provider>
   );

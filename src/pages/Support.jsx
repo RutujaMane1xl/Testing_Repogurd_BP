@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
+import RichText, { RichTextView } from "../components/RichText.jsx";
 import {
   PageHeader, Card, Badge, Stat, Modal, Field, Select, Spinner, ErrorText,
   useToast, useConfirm, validateRequired, inputCls,
@@ -21,6 +23,16 @@ const PRIORITY_TONE = { urgent: "red", high: "yellow", medium: "blue", low: "sla
 const catLabel = (c) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "—");
 
 const blank = { subject: "", category: "general", priority: "medium", description: "" };
+
+// The two kinds of submission. One collection, one queue, one form — the tab is
+// a filter, not a storage boundary.
+const TYPES = [
+  { value: "support_ticket", label: "Support Tickets", icon: "lifebuoy", noun: "support ticket",
+    hint: "Something is broken or you need help." },
+  { value: "feature_request", label: "Feature Requests", icon: "command", noun: "feature request",
+    hint: "Suggest an improvement or something new." },
+];
+const typeOf = (v) => TYPES.find((t) => t.value === v) || TYPES[0];
 const initials = (name) => (name || "?").trim()[0]?.toUpperCase() || "?";
 
 export default function Support() {
@@ -28,6 +40,12 @@ export default function Support() {
   const toast = useToast();
   const confirm = useConfirm();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
+
+  // Tab state lives in the URL so it is deep-linkable, shareable, and survives a
+  // refresh or back/forward. An unknown value falls back to the default tab.
+  const [sp, setSp] = useSearchParams();
+  const activeType = TYPES.some((t) => t.value === sp.get("type")) ? sp.get("type") : TYPES[0].value;
+  const setActiveType = (v) => { const n = new URLSearchParams(sp); n.set("type", v); setSp(n, { replace: true }); };
 
   const [filters, setFilters] = useState({ status: "", priority: "", category: "" });
   const [reloadKey, setReloadKey] = useState(0);
@@ -45,6 +63,8 @@ export default function Support() {
   const [members, setMembers] = useState([]);
   const [reply, setReply] = useState("");
   const [replying, setReplying] = useState(false);
+  // Only offered when the server says this caller may manage the submission.
+  const [internalNote, setInternalNote] = useState(false);
 
   const reload = () => setReloadKey((k) => k + 1);
   const loadStats = useCallback(() => {
@@ -56,10 +76,11 @@ export default function Support() {
     ({ page, pageSize, sort, dir, q }) =>
       api.get("/support" + qs({
         page, pageSize, sort, dir, q,
+        type: activeType,
         status: filters.status, priority: filters.priority, category: filters.category,
         organization: orgParam,
       })),
-    [filters, orgParam]
+    [filters, orgParam, activeType]
   );
 
   // Super admins act within each ticket's own organization.
@@ -67,16 +88,22 @@ export default function Support() {
 
   /* ---------- create ---------- */
   const create = async () => {
-    const errs = validateRequired(form, { subject: "Subject", description: "Description" });
+    // The editor posts "<p></p>" when it looks empty, so require real text.
+    const plain = form.description.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+    const errs = validateRequired({ ...form, description: plain }, { subject: "Subject", description: "Description" });
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setFormError("");
     try {
-      await api.post("/support", form);
+      await api.post("/support", { ...form, type: activeType });
       setOpen(false); setForm(blank);
       reload();
-      toast.success("Ticket created");
-    } catch (e) { setFormError(e.message); } finally { setSaving(false); }
+      toast.success(`${typeOf(activeType).noun === "feature request" ? "Feature request" : "Ticket"} created`);
+    } catch (e) {
+      // Keep the modal open and the editor content intact — losing a long body
+      // to a validation error is the worst failure this form can have.
+      setFormError(e.message);
+    } finally { setSaving(false); }
   };
 
   /* ---------- detail ---------- */
@@ -84,7 +111,7 @@ export default function Support() {
     try {
       const full = await api.get(`/support/${row._id}` + qs({ organization: ticketOrg(row) }));
       setDetail(full);
-      setReply("");
+      setReply(""); setInternalNote(false);
       reload(); // server marked the ticket read → refresh the list so the badge clears
       // Load org members for the assignee dropdown (best effort — needs view:members).
       api.get("/members" + qs({ organization: isSuper ? ticketOrg(row) : undefined }))
@@ -102,12 +129,12 @@ export default function Support() {
   };
 
   const sendReply = async () => {
-    if (!reply.trim()) return;
+    if (!reply.replace(/<[^>]*>/g, "").trim()) return;
     setReplying(true);
     try {
-      const updated = await api.post(`/support/${detail._id}/messages` + qs({ organization: ticketOrg(detail) }), { body: reply });
+      const updated = await api.post(`/support/${detail._id}/messages` + qs({ organization: ticketOrg(detail) }), { body: reply, isInternal: internalNote });
       setDetail(updated);
-      setReply("");
+      setReply(""); setInternalNote(false);
       reload();
     } catch (e) { toast.error("Reply failed", e.message); } finally { setReplying(false); }
   };
@@ -129,8 +156,11 @@ export default function Support() {
       author: detail.requester,
       authorName: detail.requester?.name || "Requester",
       body: detail.description,
+      bodyHtml: detail.descriptionHtml,
       createdAt: detail.createdAt,
     };
+    // The server has already removed internal notes for anyone who may not see
+    // them — this never filters, so the two can't disagree.
     return [open, ...(detail.messages || [])];
   }, [detail]);
 
@@ -211,12 +241,34 @@ export default function Support() {
 
   return (
     <div>
-      <PageHeader title="Support Tickets" subtitle="Raise and track support requests for your organization."
+      <PageHeader
+        title="Support"
+        subtitle={can("view:all_submissions")
+          ? "Every submission in your organization — triage, assign and reply."
+          : "Raise a ticket or suggest a feature, and track your submissions."}
         actions={can("create:support") && (
           <button className="btn-primary" onClick={() => { setForm(blank); setErrors({}); setFormError(""); setOpen(true); }}>
-            <Icon name="plus" className="w-4 h-4" /> New Ticket
+            <Icon name="plus" className="w-4 h-4" /> New {typeOf(activeType).noun}
           </button>
         )} />
+
+      {/* Tabs — anchors carrying the URL state, so they are shareable and
+          keyboard/back-button friendly without extra ARIA plumbing. */}
+      <div className="flex items-center gap-1 border-b border-line mb-5">
+        {TYPES.map((t) => (
+          <button
+            key={t.value}
+            onClick={() => setActiveType(t.value)}
+            aria-current={activeType === t.value ? "page" : undefined}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition ${
+              activeType === t.value ? "text-brand border-brand" : "text-muted border-transparent hover:text-ink"
+            }`}
+          >
+            <Icon name={t.icon} className="w-4 h-4" /> {t.label}
+          </button>
+        ))}
+        <span className="ml-auto text-xs text-muted hidden sm:block">{typeOf(activeType).hint}</span>
+      </div>
 
       {/* Stat tiles */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
@@ -235,10 +287,13 @@ export default function Support() {
         emptyIcon="🎫" emptyTitle="No support tickets" emptyHint="Raise a ticket to get help from your team." />
 
       {/* ---------- New ticket ---------- */}
-      <Modal open={open} onClose={() => setOpen(false)} title="New support ticket"
+      {/* One form for both kinds — only the wording changes. */}
+      <Modal open={open} onClose={() => setOpen(false)} wide title={`New ${typeOf(activeType).noun}`}
         footer={<>
           <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
-          <button className="btn-primary" onClick={create} disabled={saving || !form.subject || !form.description}>{saving ? <Spinner /> : "Create ticket"}</button>
+          <button className="btn-primary" onClick={create} disabled={saving || !form.subject || !form.description}>
+            {saving ? <Spinner /> : `Submit ${typeOf(activeType).noun}`}
+          </button>
         </>}>
         <div className="space-y-4">
           <Field label="Subject" required error={errors.subject}>
@@ -257,9 +312,14 @@ export default function Support() {
             </Field>
           </div>
           <Field label="Description" required error={errors.description}>
-            <textarea className={inputCls(errors.description)} rows={5} style={{ resize: "vertical" }} value={form.description}
-              onChange={(e) => { setForm({ ...form, description: e.target.value }); if (errors.description) setErrors({ ...errors, description: undefined }); }}
-              placeholder="Describe what's happening, steps to reproduce, and what you expected." />
+            <RichText
+              value={form.description}
+              invalid={!!errors.description}
+              onChange={(html) => { setForm((f) => ({ ...f, description: html })); if (errors.description) setErrors((e) => ({ ...e, description: undefined })); }}
+              placeholder={activeType === "feature_request"
+                ? "What should it do, and why would it help?"
+                : "What's happening, the steps to reproduce it, and what you expected."}
+            />
           </Field>
           <ErrorText>{formError}</ErrorText>
         </div>
@@ -327,10 +387,20 @@ export default function Support() {
                       <div className="min-w-0 max-w-[80%]">
                         <div className={`flex items-baseline gap-2 ${mine ? "justify-end" : ""}`}>
                           <span className="text-[13px] font-medium text-ink truncate">{m.author?.name || m.authorName || "—"}</span>
+                          {m.isInternal && (
+                            <span className="text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded bg-warn text-bg shrink-0">Internal</span>
+                          )}
                           <span className="text-[11px] text-muted shrink-0">{relativeTime(m.createdAt)}</span>
                         </div>
-                        <div className={`mt-1 rounded-xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${mine ? "bg-brand/10 border border-brand/25 text-dim" : "bg-surface2 border border-line text-dim"}`}>
-                          {m.body}
+                        {/* Internal notes are visually unmistakable — the reason
+                            being that mistaking one for a reply is how a private
+                            remark reaches the submitter. */}
+                        <div className={`mt-1 rounded-xl px-3 py-2 text-sm break-words ${
+                          m.isInternal ? "bg-warn/10 border border-warn/40 border-l-[3px] border-l-warn text-dim"
+                          : mine ? "bg-brand/10 border border-brand/25 text-dim"
+                          : "bg-surface2 border border-line text-dim"}`}>
+                          {/* bodyHtml is server-sanitised; older replies only have plain text. */}
+                          {m.bodyHtml ? <RichTextView html={m.bodyHtml} /> : <span className="whitespace-pre-wrap">{m.body}</span>}
                         </div>
                       </div>
                     </div>
@@ -342,11 +412,19 @@ export default function Support() {
             {/* Reply composer */}
             {canReply && detail.status !== "resolved" && (
               <div>
-                <textarea className="input" rows={3} style={{ resize: "vertical" }} value={reply}
-                  onChange={(e) => setReply(e.target.value)} placeholder="Write a reply…" />
-                <div className="flex justify-end mt-2">
-                  <button className="btn-primary" onClick={sendReply} disabled={replying || !reply.trim()}>
-                    {replying ? <Spinner /> : <><Icon name="send" className="w-4 h-4" /> Send reply</>}
+                <RichText value={reply} onChange={setReply}
+                  placeholder={internalNote ? "Internal note — the submitter will not see this…" : "Write a reply…"} />
+                <div className="flex items-center gap-3 mt-2">
+                  {detail.canManage && (
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-dim cursor-pointer select-none">
+                      <input type="checkbox" className="w-4 h-4 accent-[rgb(var(--c-accent))]"
+                        checked={internalNote} onChange={(e) => setInternalNote(e.target.checked)} />
+                      Internal note <span className="text-muted font-normal">— visible only to support</span>
+                    </label>
+                  )}
+                  <button className="btn-primary ml-auto" onClick={sendReply}
+                    disabled={replying || !reply.replace(/<[^>]*>/g, "").trim()}>
+                    {replying ? <Spinner /> : <><Icon name="send" className="w-4 h-4" /> {internalNote ? "Add note" : "Send reply"}</>}
                   </button>
                 </div>
               </div>

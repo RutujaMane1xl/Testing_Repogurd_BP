@@ -68,6 +68,26 @@ const NAV = [
   ]},
 ];
 
+/* Time left in a read-only "view as" session. Display only — the session is
+   ended by the server when the short-lived token expires, never by this timer. */
+function ViewAsCountdown({ expiresAt }) {
+  const [left, setLeft] = useState("");
+  useEffect(() => {
+    if (!expiresAt) return;
+    const tick = () => {
+      const ms = new Date(expiresAt).getTime() - Date.now();
+      if (ms <= 0) return setLeft("expiring…");
+      const m = Math.floor(ms / 60000);
+      setLeft(`${m}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [expiresAt]);
+  if (!left) return null;
+  return <span className="shrink-0 text-xs font-bold text-warn tabular-nums">Ends in {left}</span>;
+}
+
 const CRUMB = {
   "/": "Dashboard", "/reports": "Reports", "/projects": "Projects", "/repositories": "Repositories",
   "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "System Users",
@@ -79,7 +99,7 @@ const CRUMB = {
 };
 
 export default function Layout() {
-  const { user, organizations, activeOrg, isImpersonating, impersonatedOrg, stopImpersonation, logout, can } = useAuth();
+  const { user, organizations, activeOrg, isImpersonating, impersonatedOrg, stopImpersonation, isViewingAs, viewAs, stopViewAs, logout, can } = useAuth();
   // Platform-only features are hidden while impersonating (the super admin is
   // browsing as the org, read-only).
   const effectiveSuper = !!user?.isSuperAdmin && !isImpersonating;
@@ -282,6 +302,24 @@ export default function Layout() {
             </MenuItem>
           </Menu>
         </header>
+
+        {/* Read-only "view as" session. Rendered here in the shell so it is on
+            every page — including modals and error pages — and cannot be
+            dismissed. The countdown is display only; the session actually ends
+            server-side when the short-lived token expires. */}
+        {isViewingAs && (
+          <div className="shrink-0 flex items-center gap-3 px-4 sm:px-6 py-2.5 bg-warn/20 border-b border-warn/40 text-sm">
+            <Icon name="user" className="w-4 h-4 text-warn shrink-0" />
+            <span className="text-ink flex-1">
+              Viewing as <b>{viewAs?.targetName || "this member"}</b>
+              <span className="text-dim"> — you are {viewAs?.actorName || "yourself"}. This session is read-only.</span>
+            </span>
+            <ViewAsCountdown expiresAt={viewAs?.expiresAt} />
+            <button onClick={stopViewAs} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-ink text-bg text-xs font-bold hover:opacity-90 transition">
+              <Icon name="logout" className="w-3.5 h-3.5" /> Stop viewing
+            </button>
+          </div>
+        )}
 
         {isImpersonating && (
           <div className="shrink-0 flex items-center gap-3 px-4 sm:px-6 py-2.5 bg-warn/15 border-b border-warn/30 text-sm">
