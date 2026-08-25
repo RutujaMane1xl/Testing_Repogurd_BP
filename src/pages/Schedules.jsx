@@ -132,7 +132,7 @@ export default function Schedules() {
         <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />
       )}
       <FilterSelect icon="repo" value={filters.repository} onChange={(v) => setFilters({ ...filters, repository: v })}
-        options={[{ value: "", label: "All repositories" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
+        options={[{ value: "", label: "All repositories" }, ...repos.map((r) => ({ value: r._id, label: r.name, group: r.project?.name || "Unassigned" }))]} />
       <FilterSelect value={filters.frequency} onChange={(v) => setFilters({ ...filters, frequency: v })}
         options={[{ value: "", label: "All frequencies" }, ...FREQ.map((f) => ({ value: f, label: f }))]} />
       <FilterSelect value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })}

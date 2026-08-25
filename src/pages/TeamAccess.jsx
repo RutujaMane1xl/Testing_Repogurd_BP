@@ -267,7 +267,7 @@ export default function TeamAccess() {
         </div>
         {isSuper && <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />}
         {!allOrgs && <FilterSelect icon="repo" value={repoFilter} onChange={setRepoFilter}
-          options={[{ value: "", label: "All repositories" }, ...board.repositories.map((r) => ({ value: r._id, label: r.name }))]} />}
+          options={[{ value: "", label: "All repositories" }, ...board.repositories.map((r) => ({ value: r._id, label: r.name, group: r.project?.name || "Unassigned" }))]} />}
         <Menu width="w-44" trigger={
           <button className="btn-ghost"><Icon name="download" className="w-4 h-4" /> Export</button>
         }>

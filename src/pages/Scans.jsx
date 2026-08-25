@@ -153,7 +153,7 @@ export default function Scans() {
         <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />
       )}
       <FilterSelect icon="repo" value={filters.repository} onChange={(v) => setFilters({ ...filters, repository: v })}
-        options={[{ value: "", label: "All repositories" }, ...repos.map((r) => ({ value: r._id, label: r.name }))]} />
+        options={[{ value: "", label: "All repositories" }, ...repos.map((r) => ({ value: r._id, label: r.name, group: r.project?.name || "Unassigned" }))]} />
       <FilterSelect value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })}
         options={[{ value: "", label: "All statuses" }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
     </>
