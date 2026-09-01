@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../api.js";
-import { PageHeader, Badge, Select, Spinner, Modal, Field, useToast } from "../components/ui.jsx";
+import { PageHeader, Badge, useToast } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import StatusPill from "../components/StatusPill.jsx";
+import FindingModal from "../components/FindingModal.jsx";
 import { orgColumn, useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 
 const sevTone = { critical: "red", high: "red", medium: "yellow", low: "blue", info: "slate" };
 const sevRank = { critical: 5, high: 4, medium: 3, low: 2, info: 1 };
 const STATUS = ["open", "in_progress", "resolved", "ignored"];
+// severityLevel() in lib/severity.jsx reads the SCANNER's colour bucket
+// (danger/warn/info). A Bug stores critical/high/medium/low, none of which
+// match — without this map a high-severity bug would render as "Minor".
+const SEV_BUCKET = { critical: "danger", high: "danger", medium: "warn", low: "info", info: "info" };
 
 // Friendly "type of error" derived from the finding category.
 const CAT = {
@@ -31,6 +36,8 @@ export default function Bugs() {
   const [projects, setProjects] = useState([]);
   const [filters, setFilters] = useState({ status: "", severity: "", project: "", type: "" });
   const [detail, setDetail] = useState(null);
+  const [pageRows, setPageRows] = useState([]); // current page, for modal prev/next
+  const [origin, setOrigin] = useState(null);   // code context recovered from the scan
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => { api.get("/projects").then(setProjects).catch(() => {}); }, []);
@@ -43,7 +50,7 @@ export default function Bugs() {
         status: filters.status, severity: filters.severity,
         category: filters.type, project: filters.project,
         organization: orgParam,
-      })),
+      })).then((res) => { setPageRows(res.rows || []); return res; }),
     [filters, orgParam]
   );
   const reload = () => setReloadKey((k) => k + 1);
@@ -58,6 +65,19 @@ export default function Bugs() {
       toast.success(`${ids.length} marked ${status.replace("_", " ")}`, isSuppressed(status) ? "These findings will be skipped in future scans." : undefined);
     } catch (e) { toast.error("Update failed", e.message); }
   };
+  // Recover the code context for the open bug from the scan that produced it.
+  // Also yields the patternId the explanation is keyed by, including for bugs
+  // created before that field existed.
+  useEffect(() => {
+    if (!detail?._id) { setOrigin(null); return; }
+    let alive = true;
+    setOrigin(null);
+    api.get(`/bugs/${detail._id}/origin` + qs({ organization: bugOrg(detail) }))
+      .then((d) => { if (alive) setOrigin(d); })
+      .catch(() => { if (alive) setOrigin(null); }); // no scan / no access -> modal still renders
+    return () => { alive = false; };
+  }, [detail?._id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const setDetailStatus = async (status) => { await api.patch(`/bugs/${detail._id}` + qs({ organization: bugOrg(detail) }), { status }); setDetail({ ...detail, status }); reload(); };
 
   const columns = [
@@ -147,56 +167,66 @@ export default function Bugs() {
         )}
         emptyIcon="⬡" emptyTitle="No matching bugs" emptyHint="Adjust the filters, or run a security scan to surface issues." />
 
-      {/* Issue details */}
-      <Modal open={!!detail} onClose={() => setDetail(null)} wide title="Issue details">
-        {detail && (
-          <div className="space-y-5">
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <Badge tone={catInfo(detail.category).tone}>{catInfo(detail.category).label}</Badge>
-                  <Badge tone={sevTone[detail.severity]}>{detail.severity}</Badge>
-                  {detail.priority && <Badge tone="slate">priority: {detail.priority}</Badge>}
-                </div>
-                <h3 className="text-lg font-semibold text-ink">{cleanTitle(detail)}</h3>
-              </div>
-              <div>
-                <p className="label">Status</p>
-                <select className="input !w-44" value={detail.status} onChange={(e) => setDetailStatus(e.target.value)}>
-                  {STATUS.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-3">
-              {[["Project", detail.project?.name || "—"], ["Repository", detail.repository?.name || "—"],
-                ["File", `${detail.file}:${detail.line}`], ["Detected", new Date(detail.createdAt).toLocaleString()]].map(([k, v]) => (
-                <div key={k} className="rounded-lg border border-line bg-bg px-3 py-2">
-                  <p className="text-[11px] uppercase tracking-wide text-muted">{k}</p>
-                  <p className={`text-sm text-ink mt-0.5 break-all ${k === "File" ? "font-mono text-xs" : ""}`}>{v}</p>
-                </div>
-              ))}
-            </div>
-
-            {detail.evidence && (
-              <Field label="Detected value (evidence)">
-                <pre className="bg-bg border border-line rounded-lg p-3 text-xs font-mono text-ink overflow-auto whitespace-pre-wrap break-all">{detail.evidence}</pre>
-              </Field>
-            )}
-
-            {detail.description && (
-              <Field label="Description"><p className="text-sm text-dim">{detail.description}</p></Field>
-            )}
-
-            {detail.suggestedFix && (
-              <div className="rounded-lg border border-ok/25 bg-ok/10 p-3">
-                <p className="text-xs font-semibold text-ok mb-1 flex items-center gap-1.5"><Icon name="check" className="w-3.5 h-3.5" /> Suggested fix</p>
-                <p className="text-sm text-dim">{detail.suggestedFix}</p>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
+      {/* Issue details — the SAME component Scan Detail uses. A Bug is adapted
+          into the shape it reads; chrome, sections and footer are shared. */}
+      {detail && (() => {
+        const idx = pageRows.findIndex((b) => b._id === detail._id);
+        const go = (i) => { if (pageRows[i]) setDetail(pageRows[i]); };
+        const statusSelect = (
+          <select className="input !py-1 !text-xs !w-40" value={detail.status}
+            onChange={(e) => setDetailStatus(e.target.value)}>
+            {STATUS.map((st) => <option key={st} value={st}>{st.replace("_", " ")}</option>)}
+          </select>
+        );
+        return (
+          <FindingModal
+            finding={{
+              patternId: detail.patternId || origin?.patternId || "",
+              patternName: cleanTitle(detail),
+              category: detail.category,
+              severity: SEV_BUCKET[detail.severity] || "info",
+              level: detail.severity,
+              file: detail.file,
+              line: detail.line,
+              match: detail.evidence,
+              context: origin?.context || detail.evidence || "",
+              snippet: origin?.snippet || null,
+            }}
+            scan={{ repository: detail.repository, project: detail.project, createdAt: detail.createdAt }}
+            organization={bugOrg(detail)}
+            // Drives the footer's Reopen button, exactly as suppression does on
+            // Scan Detail: shown once the bug has moved off "open".
+            supStatus={detail.status !== "open" ? detail.status : null}
+            extraFix={detail.suggestedFix}
+            index={idx < 0 ? 0 : idx}
+            total={pageRows.length || 1}
+            onPrev={() => go(idx - 1)}
+            onNext={() => go(idx + 1)}
+            onStatus={(st) => setDetailStatus(st)}
+            onClose={() => setDetail(null)}
+            recordSections={[
+              { title: "Bug", rows: [
+                ["Status", statusSelect],
+                ["Priority", detail.priority || "—"],
+                ["Severity", detail.severity],
+                ["Category", catInfo(detail.category).label],
+                ["Detected", new Date(detail.createdAt).toLocaleString()],
+                ["Last updated", detail.updatedAt ? new Date(detail.updatedAt).toLocaleString() : "—"],
+                ["File", <span className="font-mono text-[11.5px] break-all">{detail.file}:{detail.line}</span>, true],
+                ["Evidence", <span className="font-mono text-[11.5px] break-all">{detail.evidence || "—"}</span>, true],
+                detail.description ? ["Description", detail.description, true] : null,
+                detail.suggestedFix ? ["Suggested fix", detail.suggestedFix, true] : null,
+              ] },
+              { title: "Origin", rows: [
+                ["Repository", detail.repository?.name || "—"],
+                ["Project", detail.project?.name || "—"],
+                ["Rule", cleanTitle(detail)],
+                ["Bug id", <span className="font-mono text-[11.5px] break-all">{detail._id}</span>],
+              ] },
+            ]}
+          />
+        );
+      })()}
     </div>
   );
 }

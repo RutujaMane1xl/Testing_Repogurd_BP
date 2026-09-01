@@ -6,6 +6,7 @@ import { Card, Badge, Spinner, EmptyState, useToast } from "../components/ui.jsx
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import StatusPill from "../components/StatusPill.jsx";
+import FindingModal from "../components/FindingModal.jsx";
 import { severityLevel, SeverityTag, LEVEL } from "../lib/severity.jsx";
 
 const fpOf = (f) => `${f.category || ""}|${f.file || ""}|${f.line ?? ""}|${f.match || ""}`;
@@ -23,6 +24,7 @@ export default function ScanDetail() {
   const [levelFilter, setLevelFilter] = useState(null); // null = all severities
   const [statusFilter, setStatusFilter] = useState(null); // null|open|resolved|ignored|skipped
   const [supMap, setSupMap] = useState({}); // fingerprint -> status
+  const [openId, setOpenId] = useState(null); // finding._id shown in the detail modal
 
   // Super admins read across all orgs (the scan may belong to any tenant), then
   // act within that scan's own organization for writes.
@@ -98,9 +100,13 @@ export default function ScanDetail() {
     { key: "file", header: "File", sortable: true, className: "font-mono text-xs text-muted" },
     { key: "line", header: "Line", sortable: true },
     { key: "status", header: "Status", hideable: false, exportValue: (f) => f._sup || "open",
+      // stopPropagation: the row itself opens the detail modal, and changing a
+      // status from the pill must not also open it.
       render: (f) => (
-        <StatusPill value={f._sup || "open"} options={["open", "resolved", "ignored"]} suppressed={!!f._sup}
-          onChange={(s) => setFindingStatus([f], s)} />
+        <span onClick={(e) => e.stopPropagation()}>
+          <StatusPill value={f._sup || "open"} options={["open", "resolved", "ignored"]} suppressed={!!f._sup}
+            onChange={(s) => setFindingStatus([f], s)} />
+        </span>
       ) },
   ];
 
@@ -111,6 +117,11 @@ export default function ScanDetail() {
   else if (statusFilter === "resolved") visibleRows = visibleRows.filter((x) => x._sup === "resolved");
   else if (statusFilter === "ignored") visibleRows = visibleRows.filter((x) => x._sup === "ignored");
   else if (statusFilter === "skipped") visibleRows = visibleRows.filter((x) => !!x._sup);
+
+  // Index of the finding shown in the detail modal, within the CURRENTLY VISIBLE
+  // rows — so prev/next walk the filtered list, and a finding that a filter
+  // change hides simply closes the modal (-1) rather than showing the wrong one.
+  const openIdx = openId ? visibleRows.findIndex((r) => r._id === openId) : -1;
 
   // ---- Shared chip styling for the severity + status filter rows ----
   const facetLabel = "text-[10px] uppercase tracking-wider text-muted font-bold w-[58px] shrink-0";
@@ -208,6 +219,24 @@ export default function ScanDetail() {
         )}
       </div>
 
+      {/* Row click opens the full detail modal. Prev/next walk `visibleRows`,
+          so the modal follows whatever severity/status filter is active. */}
+      {openIdx >= 0 && (
+        <FindingModal
+          finding={visibleRows[openIdx]}
+          scan={scan}
+          organization={ownerOrg}
+          supStatus={visibleRows[openIdx]._sup}
+          occurrences={rows.filter((r) => r.patternId === visibleRows[openIdx].patternId).length}
+          index={openIdx}
+          total={visibleRows.length}
+          onPrev={() => openIdx > 0 && setOpenId(visibleRows[openIdx - 1]._id)}
+          onNext={() => openIdx < visibleRows.length - 1 && setOpenId(visibleRows[openIdx + 1]._id)}
+          onStatus={(s) => setFindingStatus([visibleRows[openIdx]], s)}
+          onClose={() => setOpenId(null)}
+        />
+      )}
+
       <DataTable
         columns={columns}
         rows={visibleRows}
@@ -215,6 +244,7 @@ export default function ScanDetail() {
         initialSort={{ key: "severity", dir: "desc" }}
         pageSize={25}
         selectable
+        onRowClick={(f) => setOpenId(f._id)}
         emptyIcon="🔍"
         emptyTitle="No findings"
         emptyHint="This scan produced no matches."

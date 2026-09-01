@@ -37,7 +37,7 @@ function inferRegex(s) {
 
 // Suggested categories (free-form — type your own too).
 const CATEGORIES = [
-  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "connectors", "security",
+  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "connectors", "security", "qa-checklist",
   "functional", "performance", "accessibility", "seo", "uiux", "domains",
   "urls", "env", "secrets", "credentials", "pii", "links", "network", "contact",
 ];
@@ -50,7 +50,7 @@ const CAT_ORDER = ["auth", "injection", "passwords", "api", "cloud", "ai", "secr
 const CAT_LABELS = {
   auth: "Authentication", injection: "Injection", passwords: "Passwords",
   api: "API & web", cloud: "Cloud", ai: "AI / LLM", secrets: "Secrets",
-  connectors: "Connectors",
+  connectors: "Connectors", "qa-checklist": "QA Checklist",
 };
 const catLabel = (id) => CAT_LABELS[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : id);
 
@@ -425,15 +425,119 @@ const cleanExt = (v) => {
   return /^\.[a-z0-9]{1,12}$/.test(e) ? e : "";
 };
 
+// Mirrors services/scanner/skipRules.js on the server. Shown live while typing
+// so the semantics are visible up front, rather than discovered when a scan
+// comes back suspiciously empty.
+const tidySkip = (raw) =>
+  String(raw || "").trim().replace(/^["']|["']$/g, "").replaceAll("\\", "/")
+    .replace(/^\.\//, "").replace(/^\/+/, "").replace(/\/+$/, "").replace(/\/{2,}/g, "/");
+
+const DANGEROUS = new Set(["", ".", "..", "*", "**", "*/*", "**/*", "/"]);
+const isDangerousSkip = (raw) => {
+  const v = tidySkip(raw);
+  return DANGEROUS.has(v) || v.split("/").some((seg) => seg === "..");
+};
+const BROAD = new Set(["src", "app", "apps", "lib", "packages", "server", "client", "backend", "frontend", "components", "pages", "routes", "api"]);
+const isBroadSkip = (raw) => { const v = tidySkip(raw); return !v.includes("/") && BROAD.has(v.toLowerCase()); };
+
+const explainSkip = (entry, kind) => {
+  const v = tidySkip(entry);
+  if (!v) return null;
+  if (kind === "folder") {
+    return v.includes("/")
+      ? { glob: `${v}/**`, note: "anchored to the repository root" }
+      : { glob: `**/${v}/**`, note: "matches at any depth" };
+  }
+  if (v.includes("*")) return { glob: v, note: "already a pattern — used as written" };
+  return v.includes("/")
+    ? { glob: v, note: "that exact file" }
+    : { glob: `**/${v}`, note: "that filename at any depth" };
+};
+
+const FOLDER_PRESETS = ["__snapshots__", "fixtures", "examples", "docs", "storybook-static"];
+// .env.example and API specs are the classic placeholder-secret false positives,
+// and none of these are covered by the scanner's built-in skip lists.
+const FILE_PRESETS = [".env.example", ".env.sample", "openapi.json", "seed-data.json"];
+
+/** A chip input for one skip list (folders or files). */
+function SkipList({ kind, label, hint, placeholder, presets = [], items, setItems }) {
+  const toast = useToast();
+  const [input, setInput] = useState("");
+  const add = (raw) => {
+    const v = tidySkip(raw);
+    if (!v) { setInput(""); return; }
+    if (isDangerousSkip(v)) {
+      toast.error("That would skip everything", `"${raw.trim()}" excludes the whole repository, so no scan would find anything.`);
+      return;
+    }
+    if (isBroadSkip(v)) {
+      toast.info(`Skipping "${v}"`, "That is usually where your code lives — the scan will cover much less.");
+    }
+    setItems((cur) => (cur.includes(v) ? cur : [...cur, v]));
+    setInput("");
+  };
+  const remove = (v) => setItems((cur) => cur.filter((x) => x !== v));
+  const onKey = (ev) => {
+    if (ev.key === "Enter" || ev.key === ",") { ev.preventDefault(); add(input); }
+    else if (ev.key === "Backspace" && !input && items.length) remove(items[items.length - 1]);
+  };
+  const preview = explainSkip(input, kind);
+
+  return (
+    <div className="mt-4">
+      <label className="label">{label}</label>
+      <div className="flex flex-wrap items-center gap-2 bg-surface2 border border-line rounded-lg px-2.5 py-2 min-h-[46px]">
+        {items.map((v) => (
+          <span key={v} className={`inline-flex items-center gap-1.5 border rounded-md px-2 py-0.5 font-mono text-[12.5px] font-bold ${isBroadSkip(v) ? "bg-warn/15 border-warn/40 text-ink" : "bg-brand/15 border-brand/35 text-ink"}`}>
+            {v}
+            <button className="text-muted hover:text-ink" onClick={() => remove(v)}><Icon name="x" className="w-3 h-3" /></button>
+          </span>
+        ))}
+        <input className="flex-1 min-w-[190px] bg-transparent outline-none text-sm font-mono text-ink placeholder:font-sans"
+          value={input} onChange={(ev) => setInput(ev.target.value)} onKeyDown={onKey} onBlur={() => input.trim() && add(input)}
+          placeholder={placeholder} />
+      </div>
+
+      {/* live resolution of what is being typed */}
+      {preview && (
+        <p className="text-[11.5px] mt-1.5 font-mono flex items-center gap-2 flex-wrap">
+          <span className="text-dim">{tidySkip(input)}</span>
+          <span className="text-muted">→</span>
+          <span className={isDangerousSkip(input) ? "text-danger" : "text-ok"}>
+            {isDangerousSkip(input) ? "rejected — skips the whole repository" : preview.glob}
+          </span>
+          {!isDangerousSkip(input) && <span className="font-sans text-muted">{preview.note}</span>}
+        </p>
+      )}
+      {!preview && <p className="text-[11.5px] text-muted mt-1.5">{hint}</p>}
+
+      {presets.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mt-2.5">
+          <span className="text-[11.5px] text-muted">Quick add:</span>
+          {presets.filter((e) => !items.includes(e)).map((e) => (
+            <button key={e} onClick={() => add(e)} className="font-mono text-[12px] text-dim border border-dashed border-line2 rounded-full px-2.5 py-0.5 hover:border-brand hover:text-ink">
+              <span className="text-muted mr-0.5">+</span>{e}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ScanExclusions() {
   const { user } = useAuth();
   const toast = useToast();
   const [exts, setExts] = useState(null); // null = loading
+  const [folders, setFolders] = useState([]);
+  const [files, setFiles] = useState([]);
   const [input, setInput] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.get("/custom-patterns/scan-exclusions").then((r) => setExts(r?.extensions || [])).catch(() => setExts([]));
+    api.get("/custom-patterns/scan-exclusions")
+      .then((r) => { setExts(r?.extensions || []); setFolders(r?.folders || []); setFiles(r?.files || []); })
+      .catch(() => setExts([]));
   }, []);
 
   // The list is a per-org setting; super admins manage patterns globally, not a
@@ -454,9 +558,9 @@ function ScanExclusions() {
   const save = async () => {
     setSaving(true);
     try {
-      const r = await api.put("/custom-patterns/scan-exclusions", { extensions: exts });
-      setExts(r?.extensions || []);
-      toast.success("Saved", "These file types will be skipped on new scans.");
+      const r = await api.put("/custom-patterns/scan-exclusions", { extensions: exts, folders, files });
+      setExts(r?.extensions || []); setFolders(r?.folders || []); setFiles(r?.files || []);
+      toast.success("Saved", "These will be skipped on new scans, by every scanner.");
     } catch (e) { toast.error("Save failed", e.message); } finally { setSaving(false); }
   };
 
@@ -464,12 +568,12 @@ function ScanExclusions() {
     <Card className="mb-4">
       <div className="flex items-center gap-2.5">
         <span className="w-8 h-8 rounded-lg grid place-items-center bg-brand/15 text-brand shrink-0"><Icon name="file" className="w-4 h-4" /></span>
-        <h3 className="font-semibold text-ink">Skip file types from scanning</h3>
+        <h3 className="font-semibold text-ink">Skip files, folders and file types from scanning</h3>
       </div>
       <p className="text-[12.5px] text-dim mt-2">
-        Choose file extensions the scanner should <b className="text-ink">skip</b> for this organisation. Files with these
-        extensions are never read during a scan — useful for documentation like Markdown (<code>.md</code>) that often
-        contains example keys and creates false findings.
+        Anything listed here is never read by <b className="text-ink">any</b> scan — security scans, the Form Validation
+        Audit and the Database Advisor all honour this one list. Useful for vendored code, generated output, fixtures
+        and documentation like Markdown (<code>.md</code>) that contains example keys and creates false findings.
       </p>
 
       {exts === null ? (
@@ -498,13 +602,25 @@ function ScanExclusions() {
             ))}
           </div>
 
+          <SkipList
+            kind="folder" label="Folders to skip" items={folders} setItems={setFolders}
+            placeholder="e.g.  fixtures   or   src/mocks   — then press Enter"
+            hint="fixtures skips that folder wherever it appears · src/mocks skips only that one, from the repository root."
+            presets={FOLDER_PRESETS} />
+
+          <SkipList
+            kind="file" label="Files to skip" items={files} setItems={setFiles}
+            placeholder="e.g.  .env.example   or   src/config/seed.json   — then press Enter"
+            hint=".env.example skips that filename anywhere · src/config/seed.json skips that one file · patterns like **/*.snap work too."
+            presets={FILE_PRESETS} />
+
           <div className="flex items-start gap-2.5 bg-surface2 border border-line rounded-xl px-3.5 py-3 mt-4 text-[12.5px] text-dim" style={{ borderLeft: "3px solid rgb(var(--c-ok))" }}>
             <Icon name="shield" className="w-4 h-4 text-ok shrink-0 mt-0.5" />
-            <span><b className="text-ink">Each organisation's data is isolated.</b> This skip-list belongs to <b className="text-ink">your organisation only</b> — it never affects any other organisation's scans, and each organisation keeps its own list.</span>
+            <span><b className="text-ink">Each organisation's data is isolated.</b> These lists belong to <b className="text-ink">your organisation only</b> — they never affect any other organisation's scans, and each organisation keeps its own.</span>
           </div>
           <p className="text-[11.5px] text-muted mt-2.5 flex items-start gap-2">
             <Icon name="alert" className="w-3.5 h-3.5 text-info shrink-0 mt-0.5" />
-            <span>Applies to <b className="text-dim">new scans</b>. Binary files and anything in your repository's <code>.gitignore</code> are already skipped automatically.</span>
+            <span>Applies to <b className="text-dim">new scans, across every scanner</b>. Binary files, dependency lockfiles and anything in your repository's <code>.gitignore</code> are already skipped automatically — you don't need to list them.</span>
           </p>
 
           <div className="flex justify-end mt-4 pt-3 border-t border-line">
