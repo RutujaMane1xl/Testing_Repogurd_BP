@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { PageHeader, Card, Badge, Spinner, useToast, useConfirm } from "../components/ui.jsx";
+import { PageHeader, Card, Badge, Spinner, Field, Select, useToast, useConfirm } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
+import { TIMEZONE_OPTIONS, CUSTOM_TZ, isCustomZone, isValidZone, nowIn, resolvedZone } from "../lib/timezones.js";
 
 const limitLabel = (n) => (n === -1 || n == null ? "Unlimited" : n);
 
@@ -32,12 +33,116 @@ export default function OrganizationSettings() {
   return (
     <div>
       <PageHeader title="Plan & Billing" subtitle="Manage your plan, billing and usage." />
-      <div className="max-w-3xl">
+      <div className="max-w-3xl space-y-4">
+        <OrganizationCard canManage={can("manage:organization")} toast={toast} />
         {canBilling
           ? <BillingTab canManage={can("manage:billing")} toast={toast} />
           : <Card><p className="text-dim text-sm">You don't have permission to view billing.</p></Card>}
       </div>
     </div>
+  );
+}
+
+
+/* ---------------- Organisation ----------------
+ * Activates PUT /api/organizations/current, which has always accepted name,
+ * timezone and logo but which nothing in the app called — so the timezone that
+ * every report email renders in could only be changed in the database.
+ */
+function OrganizationCard({ canManage, toast }) {
+  const [org, setOrg] = useState(null); // null = loading, false = unavailable
+  const [form, setForm] = useState({ name: "", timezone: "UTC", logo: "" });
+  const [custom, setCustom] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api.get("/organizations/current")
+      .then((d) => {
+        if (!d) return setOrg(false); // super admin with no org selected
+        setOrg(d);
+        setForm({ name: d.name || "", timezone: d.timezone || "UTC", logo: d.logo || "" });
+        setCustom(isCustomZone(d.timezone));
+      })
+      .catch(() => setOrg(false));
+  }, []);
+
+  if (org === null) return <Card><Spinner className="w-4 h-4" /></Card>;
+  if (org === false) return null; // nothing to edit without an active organisation
+
+  const tzOk = isValidZone(form.timezone);
+  const preview = nowIn(form.timezone);
+  // Intl accepts legacy abbreviations, and some are traps: "EST" resolves to
+  // America/Panama, which has no daylight saving. Only warn for those — a
+  // Region/City id resolving to another Region/City is a harmless rename
+  // (Asia/Kolkata -> Asia/Calcutta) and warning on it would fire on the default.
+  const resolved = resolvedZone(form.timezone);
+  const aliased = resolved && !form.timezone.includes("/");
+  const nameOk = !!form.name.trim();
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const d = await api.put("/organizations/current", {
+        name: form.name.trim(), timezone: form.timezone.trim(), logo: form.logo.trim(),
+      });
+      setOrg(d);
+      toast.success("Organisation updated", `Report emails now use ${d.timezone}.`);
+    } catch (e) { toast.error("Save failed", e.message); } finally { setSaving(false); }
+  };
+
+  return (
+    <Card>
+      <div className="flex items-center gap-2.5 mb-4">
+        <span className="w-8 h-8 rounded-lg grid place-items-center bg-brand/15 text-brand shrink-0"><Icon name="globe" className="w-4 h-4" /></span>
+        <h3 className="font-semibold text-ink">Organisation</h3>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field label="Organisation name" required>
+          <input className="input" value={form.name} disabled={!canManage}
+            onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </Field>
+
+        <Field label="Time zone">
+          <Select
+            value={custom ? CUSTOM_TZ : form.timezone}
+            onChange={(v) => {
+              if (v === CUSTOM_TZ) { setCustom(true); setForm({ ...form, timezone: "" }); }
+              else { setCustom(false); setForm({ ...form, timezone: v }); }
+            }}
+            options={TIMEZONE_OPTIONS} />
+        </Field>
+      </div>
+
+      {custom && (
+        <Field label="Custom IANA time zone" required>
+          <input className="input font-mono text-xs" value={form.timezone} placeholder="e.g. Europe/Amsterdam"
+            onChange={(e) => setForm({ ...form, timezone: e.target.value.trim() })} />
+        </Field>
+      )}
+
+      {/* Show the consequence before saving, rather than when the next email lands. */}
+      <p className={`text-[11.5px] mt-1 ${tzOk ? "text-muted" : "text-danger"}`}>
+        {tzOk
+          ? <>Report emails and PDFs show this time — currently <b className="text-dim">{preview}</b>.{aliased && <> Resolves to <b className="text-warn">{resolved}</b>.</>}</>
+          : <>“{form.timezone}” is not a recognised time zone. Reports would silently fall back to UTC.</>}
+      </p>
+
+      <Field label="Logo URL (optional)" className="mt-3">
+        <input className="input" value={form.logo} disabled={!canManage} placeholder="https://…"
+          onChange={(e) => setForm({ ...form, logo: e.target.value })} />
+      </Field>
+
+      {canManage ? (
+        <div className="flex justify-end mt-4 pt-3 border-t border-line">
+          <button className="btn-primary" onClick={save} disabled={saving || !tzOk || !nameOk}>
+            {saving ? <Spinner /> : "Save changes"}
+          </button>
+        </div>
+      ) : (
+        <p className="text-[11.5px] text-muted mt-3">You don't have permission to change organisation settings.</p>
+      )}
+    </Card>
   );
 }
 
