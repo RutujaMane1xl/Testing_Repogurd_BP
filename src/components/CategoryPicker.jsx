@@ -23,10 +23,27 @@ export default function CategoryPicker({ value = [], onChange }) {
   if (!catalog) return <p className="text-muted text-sm">Loading patterns…</p>;
 
   const allSelected = value.length === 0;
+  const allIds = catalog.categories.map((c) => c.id);
+
+  // An empty array is a SENTINEL meaning "every category" — that is the contract
+  // the scanner expects (scanRunner treats an empty array as "scan everything").
+  // So a click has to expand the sentinel into the real list before toggling:
+  // building a Set straight from `[]` made the first click turn "all selected"
+  // into "only the one you clicked".
   const toggle = (id) => {
-    const set = new Set(value);
-    set.has(id) ? set.delete(id) : set.add(id);
-    onChange([...set]);
+    const set = new Set(allSelected ? allIds : value);
+    if (set.has(id)) {
+      // Hold the last one. "None" cannot be expressed — an empty array means
+      // "all" downstream — so removing it would wrap straight back to
+      // everything selected, which reads as the switch doing nothing.
+      if (set.size === 1) return;
+      set.delete(id);
+    } else {
+      set.add(id);
+    }
+    // Collapse back to the sentinel once everything is selected again, so the
+    // header keeps reading "Scanning ALL pattern categories".
+    onChange(set.size === allIds.length ? [] : [...set]);
   };
   const patternsIn = (catId) => catalog.patterns.filter((p) => p.category === catId);
 
