@@ -37,7 +37,7 @@ function inferRegex(s) {
 
 // Suggested categories (free-form — type your own too).
 const CATEGORIES = [
-  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "connectors", "security", "qa-checklist", "navigation",
+  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "connectors", "security", "qa-checklist", "navigation", "common-feature",
   "functional", "performance", "accessibility", "seo", "uiux", "domains",
   "urls", "env", "secrets", "credentials", "pii", "links", "network", "contact",
 ];
@@ -50,7 +50,7 @@ const CAT_ORDER = ["auth", "injection", "passwords", "api", "cloud", "ai", "secr
 const CAT_LABELS = {
   auth: "Authentication", injection: "Injection", passwords: "Passwords",
   api: "API & web", cloud: "Cloud", ai: "AI / LLM", secrets: "Secrets",
-  connectors: "Connectors", "qa-checklist": "QA Checklist", navigation: "Navigation Naming",
+  connectors: "Connectors", "qa-checklist": "QA Checklist", navigation: "Navigation Naming", "common-feature": "Common Feature",
 };
 const catLabel = (id) => CAT_LABELS[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : id);
 
@@ -61,6 +61,7 @@ const blank = {
 };
 
 export default function CustomPatterns() {
+  const { user } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
   const [filters, setFilters] = useState({ category: "", severity: "", enabled: "" });
@@ -247,15 +248,34 @@ export default function CustomPatterns() {
                 {p.exclusions?.length > 0 && <Badge tone="slate">{p.exclusions.length} exclusion(s)</Badge>}
               </div>
               <div className="flex items-center justify-between mt-4 pt-3 border-t border-line">
-                <button onClick={() => toggle(p)} className="inline-flex items-center gap-1.5 text-xs font-medium">
-                  <span className={`w-8 h-4 rounded-full relative transition ${p.enabled ? "bg-brand" : "bg-line2"}`}>
-                    <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${p.enabled ? "right-0.5" : "left-0.5"}`} />
+                {p.platformDisabled ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted"
+                    title="A super admin has switched this rule off across the whole platform. It cannot be changed from here.">
+                    <Icon name="lock" className="w-3.5 h-3.5" />
+                    Off platform-wide
                   </span>
-                  <span className={p.enabled ? "text-ink" : "text-muted"}>{p.enabled ? "Enabled" : "Disabled"}</span>
-                </button>
+                ) : (
+                  <button onClick={() => toggle(p)} className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    <span className={`w-8 h-4 rounded-full relative transition ${p.enabled ? "bg-brand" : "bg-line2"}`}>
+                      <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${p.enabled ? "right-0.5" : "left-0.5"}`} />
+                    </span>
+                    <span className={p.enabled ? "text-ink" : "text-muted"}>{p.enabled ? "Enabled" : "Disabled"}</span>
+                  </button>
+                )}
                 <div className="flex gap-2 text-xs">
-                  <button className="text-dim hover:text-ink" onClick={() => openEdit(p)}>Edit</button>
-                  <button className="text-danger hover:text-danger" onClick={() => remove(p)}>Delete</button>
+                  {/* Common Feature rules are synced from the platform catalogue,
+                      so an organization does not edit or remove them. Every other
+                      category keeps its normal actions. */}
+                  {p.category === "common-feature" && !p.organization && !user?.isSuperAdmin ? (
+                    <span className="text-muted" title="Synced from the platform feature catalogue and managed by the super admin.">
+                      Managed by platform
+                    </span>
+                  ) : (
+                    <>
+                      <button className="text-dim hover:text-ink" onClick={() => openEdit(p)}>Edit</button>
+                      <button className="text-danger hover:text-danger" onClick={() => remove(p)}>Delete</button>
+                    </>
+                  )}
                 </div>
               </div>
             </Card>

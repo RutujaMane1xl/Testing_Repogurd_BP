@@ -28,7 +28,9 @@ const NAV = [
     { to: "/database-advisor", label: "Database Advisor", icon: "braces", perm: ["view:database_advisor", "view:repositories"] },
     { to: "/schedules", label: "Schedules", icon: "schedule", perm: "view:schedules", tour: "schedules" },
     { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports", tour: "scans" },
-    { to: "/bugs", label: "Bugs", icon: "bug", perm: "view:bugs", tour: "bugs" },
+    // "Bugs" removed from the sidebar on request. The /bugs route, its
+    // permission and the page itself are all untouched — the page is still
+    // reachable by URL, and restoring this one line brings the menu item back.
   ]},
   { group: "Security", items: [
     { to: "/ip-security", label: "IP Security", icon: "lock", perm: "view:security" },
@@ -57,6 +59,8 @@ const NAV = [
     { to: "/maintenance", label: "Maintenance", icon: "pause" },
     { to: "/google-sso", label: "Google SSO", icon: "lock" },
     { to: "/data-platforms", label: "Data Platforms", icon: "globe" },
+    { to: "/common-features", label: "Common Features", icon: "shield" },
+    { to: "/feature-status-api", label: "Webhook Settings", icon: "send" },
     { to: "/settings", label: "Settings", icon: "settings" },
   ]},
   { group: "Explore", items: [
@@ -93,7 +97,7 @@ const CRUMB = {
   "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "System Users",
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log", "/form-validation-audit": "Form Validation Audit", "/database-advisor": "Database Advisor",
-  "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",
+  "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/common-features": "Common Features", "/feature-status-api": "Webhook Settings", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/our-other-products": "Our Other Products", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
   "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO", "/data-platforms": "Data Platforms",
 };

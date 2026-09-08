@@ -8,6 +8,12 @@ const sevTone = {
   info: "text-brand",
 };
 
+// Common Feature is a different kind of check from everything else here: the
+// rest look for problems in the code, this one reports whether a feature is
+// present. It gets its own section so it is not lost among 20 security
+// categories — it was previously last in the list and easy to miss.
+const FEATURE_CAT = "common-feature";
+
 /**
  * Pattern category selector.
  * value: array of selected category ids (empty array = "all").
@@ -47,6 +53,40 @@ export default function CategoryPicker({ value = [], onChange }) {
   };
   const patternsIn = (catId) => catalog.patterns.filter((p) => p.category === catId);
 
+  const tile = (cat) => {
+    const active = allSelected || value.includes(cat.id);
+    const pats = patternsIn(cat.id);
+    return (
+      <button
+        key={cat.id}
+        type="button"
+        onClick={() => toggle(cat.id)}
+        className={`text-left p-3 rounded-xl border transition ${
+          active ? "border-brand bg-brand/10" : "border-line hover:border-line2"
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <span className={`w-4 h-4 grid place-items-center rounded border ${active ? "bg-brand border-brand text-[#07101f]" : "border-line2"}`}>
+            {active && <Icon name="check" className="w-3 h-3" />}
+          </span>
+          <span className="text-sm font-medium text-ink flex-1 min-w-0 truncate">{cat.name}</span>
+          <span className="text-[10px] font-bold text-brand bg-brand/10 rounded-full px-2 py-0.5 shrink-0">{pats.length}</span>
+        </div>
+        <p className="text-[11px] text-muted mt-1.5 pl-6">
+          {pats.slice(0, 4).map((p, i) => (
+            <span key={p.id} className={sevTone[p.severity]}>
+              {p.name}{i < Math.min(pats.length, 4) - 1 ? ", " : ""}
+            </span>
+          ))}
+          {pats.length > 4 && <span className="text-muted"> +{pats.length - 4} more</span>}
+        </p>
+      </button>
+    );
+  };
+
+  const featureCats = catalog.categories.filter((c) => c.id === FEATURE_CAT);
+  const otherCats = catalog.categories.filter((c) => c.id !== FEATURE_CAT);
+
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
@@ -58,38 +98,26 @@ export default function CategoryPicker({ value = [], onChange }) {
           Select all
         </button>
       </div>
-      <div className="grid sm:grid-cols-2 gap-2">
-        {catalog.categories.map((cat) => {
-          const active = allSelected || value.includes(cat.id);
-          const pats = patternsIn(cat.id);
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => toggle(cat.id)}
-              className={`text-left p-3 rounded-xl border transition ${
-                active ? "border-brand bg-brand/10" : "border-line hover:border-line2"
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <span className={`w-4 h-4 grid place-items-center rounded border ${active ? "bg-brand border-brand text-[#07101f]" : "border-line2"}`}>
-                  {active && <Icon name="check" className="w-3 h-3" />}
-                </span>
-                <span className="text-sm font-medium text-ink flex-1 min-w-0 truncate">{cat.name}</span>
-                <span className="text-[10px] font-bold text-brand bg-brand/10 rounded-full px-2 py-0.5 shrink-0">{pats.length}</span>
-              </div>
-              <p className="text-[11px] text-muted mt-1.5 pl-6">
-                {pats.slice(0, 4).map((p, i) => (
-                  <span key={p.id} className={sevTone[p.severity]}>
-                    {p.name}{i < Math.min(pats.length, 4) - 1 ? ", " : ""}
-                  </span>
-                ))}
-                {pats.length > 4 && <span className="text-muted"> +{pats.length - 4} more</span>}
-              </p>
-            </button>
-          );
-        })}
-      </div>
+
+      {/* Feature checks first, in their own section. Only rendered when the
+          category exists, so an installation without it looks exactly as before. */}
+      {featureCats.length > 0 && (
+        <div className="mb-4">
+          <div className="flex items-baseline justify-between gap-3 mb-2">
+            <span className="text-[10px] font-bold tracking-[.09em] uppercase text-muted">Feature checks</span>
+            <span className="text-[11px] text-muted">reports whether each feature exists in the repository</span>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2">{featureCats.map(tile)}</div>
+          <div className="border-t border-line mt-4" />
+        </div>
+      )}
+
+      {featureCats.length > 0 && (
+        <span className="block text-[10px] font-bold tracking-[.09em] uppercase text-muted mb-2">
+          Security &amp; quality patterns
+        </span>
+      )}
+      <div className="grid sm:grid-cols-2 gap-2">{otherCats.map(tile)}</div>
     </div>
   );
 }

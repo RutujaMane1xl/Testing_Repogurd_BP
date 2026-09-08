@@ -27,6 +27,8 @@ import ResetPassword from "./pages/ResetPassword.jsx";
 import Members from "./pages/Members.jsx";
 import OrganizationSettings from "./pages/OrganizationSettings.jsx";
 import AiSettings from "./pages/AiSettings.jsx";
+import CommonFeatures from "./pages/CommonFeatures.jsx";
+import FeatureStatusApi from "./pages/FeatureStatusApi.jsx";
 import AiUsage from "./pages/AiUsage.jsx";
 import Platform from "./pages/Platform.jsx";
 import EmailLogs from "./pages/EmailLogs.jsx";
@@ -77,6 +79,8 @@ export default function App() {
         <Route path="/members" element={<Members />} />
         <Route path="/organization" element={<OrganizationSettings />} />
         <Route path="/ai-settings" element={<AiSettings />} />
+        <Route path="/common-features" element={<CommonFeatures />} />
+        <Route path="/feature-status-api" element={<FeatureStatusApi />} />
         <Route path="/ai-usage" element={<AiUsage />} />
         <Route path="/platform" element={<Platform />} />
         <Route path="/email-logs" element={<EmailLogs />} />

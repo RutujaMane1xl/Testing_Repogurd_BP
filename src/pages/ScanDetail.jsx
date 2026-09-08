@@ -9,7 +9,18 @@ import StatusPill from "../components/StatusPill.jsx";
 import FindingModal from "../components/FindingModal.jsx";
 import { severityLevel, SeverityTag, LEVEL } from "../lib/severity.jsx";
 
-const fpOf = (f) => `${f.category || ""}|${f.file || ""}|${f.line ?? ""}|${f.match || ""}`;
+// MUST stay identical to fingerprintOf() in Backend/src/services/suppression.js.
+//
+// A repository-level row (a "required pattern" rule) has file "(repository)",
+// line 0 and a match of "Exists" / "Does Not Exist" — so every such rule in a
+// category produced the SAME fingerprint, and marking one Resolved marked them
+// all. Those rows are qualified with the rule id; every ordinary finding keeps
+// the original fingerprint, so existing suppressions still match.
+const REPO_LEVEL_FILE = "(repository)";
+const fpOf = (f) => {
+  const base = `${f.category || ""}|${f.file || ""}|${f.line ?? ""}|${f.match || ""}`;
+  return f.file === REPO_LEVEL_FILE && f.patternId ? `${base}|${f.patternId}` : base;
+};
 
 const statusTone = { completed: "green", running: "blue", queued: "yellow", failed: "red" };
 const patTone = { danger: "red", warn: "yellow", info: "blue" };
@@ -23,6 +34,7 @@ export default function ScanDetail() {
   const [error, setError] = useState("");
   const [levelFilter, setLevelFilter] = useState(null); // null = all severities
   const [statusFilter, setStatusFilter] = useState(null); // null|open|resolved|ignored|skipped
+  const [featureFilter, setFeatureFilter] = useState(false); // show only Common Feature rows
   const [supMap, setSupMap] = useState({}); // fingerprint -> status
   const [openId, setOpenId] = useState(null); // finding._id shown in the detail modal
 
@@ -45,7 +57,9 @@ export default function ScanDetail() {
   // Set the status (suppress / un-suppress) for one or more findings.
   const setFindingStatus = async (findings, status, clear) => {
     if (!repoId) return;
-    const items = findings.map((f) => ({ category: f.category, file: f.file, line: f.line, match: f.match }));
+    // patternId travels with the item so the server builds the same fingerprint
+    // this page does — it is what keeps repository-level rows independent.
+    const items = findings.map((f) => ({ category: f.category, file: f.file, line: f.line, match: f.match, patternId: f.patternId }));
     try {
       await api.post("/suppressions" + qs({ organization: ownerOrg }), { repository: repoId, status, items });
       setSupMap((prev) => {
@@ -63,9 +77,26 @@ export default function ScanDetail() {
 
   // Give each finding a stable id, severity, and current suppression status.
   const rows = useMemo(
-    () => (scan?.findings || []).map((f, i) => ({ ...f, _id: `f${i}`, _level: severityLevel(f), _sup: supMap[fpOf(f)] || null })),
+    () => (scan?.findings || []).map((f, i) => {
+      const level = severityLevel(f);
+      const feature = f.category === "common-feature";
+      // The scanner states the outcome explicitly. Older scans predate that
+      // field, so fall back to the severity (a found feature drops to info) and
+      // then to the label wording.
+      const present = feature && (typeof f.present === "boolean"
+        ? f.present
+        : level.key === "minor" || /^exists$/i.test(String(f.match || "")));
+      return { ...f, _id: `f${i}`, _level: level, _sup: supMap[fpOf(f)] || null, _feature: feature, _present: present };
+    }),
     [scan, supMap]
   );
+
+  // Common Feature rows are STATUS, not defects: one per feature, at repository
+  // level ("Exists" / "Does Not Exist"). They stay in this table — every count,
+  // filter, export and suppression behaves exactly as before — but they are
+  // flagged here so the table can pin them to the top and render them as status.
+  const featureRows = useMemo(() => rows.filter((r) => r._feature), [rows]);
+  const featuresPresent = featureRows.filter((f) => f._present).length;
 
   const counts = useMemo(() => {
     const c = { critical: 0, risk: 0, major: 0, minor: 0 };
@@ -75,10 +106,13 @@ export default function ScanDetail() {
 
   // Status counts. "skipped" = suppressed on future scans (resolved OR ignored).
   const statusCounts = useMemo(() => {
-    const c = { open: 0, resolved: 0, ignored: 0, skipped: 0 };
+    const c = { open: 0, resolved: 0, ignored: 0, skipped: 0, implemented: 0 };
     rows.forEach((r) => {
-      if (r._sup === "resolved") { c.resolved++; c.skipped++; }
-      else if (r._sup === "ignored") { c.ignored++; c.skipped++; }
+      // A feature the scan actually found is Implemented, whatever anyone set
+      // earlier — the code is the truth, so it is neither Open nor suppressed.
+      if (r._feature && r._present) { c.implemented++; return; }
+      if (r._sup === "resolved") { c.resolved++; if (!r._feature) c.skipped++; }
+      else if (r._sup === "ignored") { c.ignored++; if (!r._feature) c.skipped++; }
       else c.open++;
     });
     return c;
@@ -92,31 +126,83 @@ export default function ScanDetail() {
 
   const columns = [
     { key: "patternName", header: "Type", sortable: true,
-      render: (f) => <Badge tone={patTone[f.severity]}>{f.patternName}</Badge> },
+      render: (f) => (f._feature ? (
+        <span className="inline-flex items-center gap-2">
+          <Badge tone="blue">Common Feature</Badge>
+          <span className="text-ink">{f.patternName}</span>
+        </span>
+      ) : <Badge tone={patTone[f.severity]}>{f.patternName}</Badge>) },
     { key: "severity", header: "Severity", sortable: true,
-      sortValue: (f) => f._level.rank, exportValue: (f) => f._level.label,
+      // Feature rows sort ABOVE every severity so they sit at the top of the
+      // default (severity, desc) view — the whole point of putting them here.
+      // Their own Severity tag is untouched, so counts and filters are unchanged.
+      // Sorting by any other column, or by severity ascending, treats them
+      // normally again.
+      // Missing features rank above present ones: a feature that still needs
+      // implementing is the actionable row, so it leads.
+      sortValue: (f) => (f._feature ? LEVEL.critical.rank + (f._present ? 1 : 2) : f._level.rank),
+      exportValue: (f) => f._level.label,
       render: (f) => <SeverityTag finding={f} /> },
-    { key: "match", header: "Match", sortable: true, className: "font-mono text-xs break-all text-ink max-w-md" },
-    { key: "file", header: "File", sortable: true, className: "font-mono text-xs text-muted" },
-    { key: "line", header: "Line", sortable: true },
-    { key: "status", header: "Status", hideable: false, exportValue: (f) => f._sup || "open",
+    { key: "match", header: "Match", sortable: true, className: "font-mono text-xs break-all text-ink max-w-md",
+      render: (f) => (f._feature
+        ? <Badge tone={f._present ? "green" : "yellow"}>{f.match}</Badge>
+        : <span className="font-mono text-xs break-all text-ink">{f.match}</span>) },
+    { key: "file", header: "File", sortable: true, className: "font-mono text-xs text-muted",
+      // "(repository)" says nothing. Show where the marker was found, or the
+      // marker a developer needs to add.
+      exportValue: (f) => (f._feature ? (f._present ? `${f.foundFile || ""}${f.foundFile ? ":" + f.foundLine : ""}` : f.pattern || f.file) : f.file),
+      render: (f) => {
+        if (!f._feature) return <span className="font-mono text-xs text-muted">{f.file}</span>;
+        const text = f._present
+          ? (f.foundFile ? `${f.foundFile}:${f.foundLine}` : "found in this repository")
+          : (f.marker || "not found in this repository");
+        return <span className="font-mono text-xs text-muted break-all">{text}</span>;
+      } },
+    { key: "line", header: "Line", sortable: true,
+      // Line 0 does not exist — a repository-level row has no line.
+      exportValue: (f) => (f._feature ? "" : f.line),
+      render: (f) => (f._feature ? <span className="text-muted">—</span> : f.line) },
+    { key: "status", header: "Status", hideable: false,
+      exportValue: (f) => (f._feature && f._present ? "implemented" : f._sup || "open"),
       // stopPropagation: the row itself opens the detail modal, and changing a
       // status from the pill must not also open it.
-      render: (f) => (
-        <span onClick={(e) => e.stopPropagation()}>
-          <StatusPill value={f._sup || "open"} options={["open", "resolved", "ignored"]} suppressed={!!f._sup}
-            onChange={(s) => setFindingStatus([f], s)} />
-        </span>
-      ) },
+      render: (f) => {
+        // A feature the scan actually found is Implemented — decided by the
+        // code, so there is nothing to choose. Marking something that
+        // demonstrably exists as "Ignored" would only be a contradiction.
+        if (f._feature && f._present) {
+          return (
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ok"
+              title="Found in the repository by this scan. Set by the scan, not editable.">
+              <Icon name="check" className="w-3.5 h-3.5" /> Implemented
+            </span>
+          );
+        }
+        // Everything else — including a MISSING feature — keeps the normal
+        // control. Safe for feature rows because the scanner exempts them from
+        // suppression, so setting a status records a decision without ever
+        // removing the row from a later scan.
+        return (
+          <span onClick={(e) => e.stopPropagation()}>
+            <StatusPill value={f._sup || "open"} options={["open", "resolved", "ignored"]} suppressed={!!f._sup}
+              onChange={(s) => setFindingStatus([f], s)} />
+          </span>
+        );
+      } },
   ];
 
   // Rows shown in the table, filtered by the active severity AND status chips.
   // (Plain computation — must stay below the early returns, so no hook here.)
   let visibleRows = levelFilter ? rows.filter((x) => x._level.key === levelFilter) : rows;
-  if (statusFilter === "open") visibleRows = visibleRows.filter((x) => !x._sup);
-  else if (statusFilter === "resolved") visibleRows = visibleRows.filter((x) => x._sup === "resolved");
-  else if (statusFilter === "ignored") visibleRows = visibleRows.filter((x) => x._sup === "ignored");
-  else if (statusFilter === "skipped") visibleRows = visibleRows.filter((x) => !!x._sup);
+  if (featureFilter) visibleRows = visibleRows.filter((x) => x._feature);
+  // `_implemented` is the locked state, so it is excluded from Open, and from
+  // Skipped — a feature row is re-detected by every scan, never skipped.
+  const isImplemented = (x) => x._feature && x._present;
+  if (statusFilter === "open") visibleRows = visibleRows.filter((x) => !x._sup && !isImplemented(x));
+  else if (statusFilter === "resolved") visibleRows = visibleRows.filter((x) => x._sup === "resolved" && !isImplemented(x));
+  else if (statusFilter === "ignored") visibleRows = visibleRows.filter((x) => x._sup === "ignored" && !isImplemented(x));
+  else if (statusFilter === "skipped") visibleRows = visibleRows.filter((x) => !!x._sup && !x._feature);
+  else if (statusFilter === "implemented") visibleRows = visibleRows.filter(isImplemented);
 
   // Index of the finding shown in the detail modal, within the CURRENTLY VISIBLE
   // rows — so prev/next walk the filtered list, and a finding that a filter
@@ -141,6 +227,17 @@ export default function ScanDetail() {
           <span className="w-1.5 h-1.5 rounded-full bg-current" /> {l.label} {num(counts[l.key], levelFilter === l.key)}
         </button>
       ))}
+      {/* Common Features sits on this row rather than one of its own: it filters
+          the same table, and a third labelled row for a single chip was more
+          chrome than it earned. Shown only when the scan has feature rows. */}
+      {featureRows.length > 0 && (
+        <button
+          onClick={() => setFeatureFilter((v) => !v)}
+          title={`${featuresPresent} of ${featureRows.length} present`}
+          className={dotCls("bg-brand/15 text-brand", featureFilter)}>
+          <span className="w-1.5 h-1.5 rounded-full bg-current" /> Common Features {num(featureRows.length, featureFilter)}
+        </button>
+      )}
     </div>
   );
 
@@ -151,6 +248,8 @@ export default function ScanDetail() {
     { key: "resolved", label: "Resolved", tint: "bg-ok/15 text-ok" },
     { key: "ignored", label: "Ignored", tint: "bg-surface2 text-dim" },
     { key: "skipped", label: "Skipped", tint: "bg-warn/15 text-warn" },
+    // Features the scan found in the repository. Set by the scan, not by a user.
+    { key: "implemented", label: "Implemented", tint: "bg-ok/15 text-ok" },
   ];
   const StatusChips = () => (
     <div className="flex items-center gap-1.5 flex-wrap">
