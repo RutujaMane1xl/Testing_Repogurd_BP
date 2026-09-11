@@ -70,6 +70,12 @@ function markMatch(text, match) {
 export default function FindingModal({
   finding, scan, organization, supStatus, occurrences = 1,
   index = 0, total = 1, onPrev, onNext, onStatus, onClose,
+  // Read-only: every control that would CHANGE the finding is left out —
+  // Resolved / Ignored / Reopen in the footer, and "Mark Ignored" in the
+  // false-positive box. Opt-in, so existing callers are unaffected. The buttons
+  // are removed rather than disabled: a disabled button still says "you could
+  // do this here", which on Bug History is not true.
+  readOnly = false,
   // Bugs page: replaces the default Finding/Rule/Scan/Status grids with the
   // bug's own record, and appends its stored suggestedFix under the rule's
   // fix steps. Everything else — chrome, sections, footer — is shared.
@@ -164,14 +170,18 @@ export default function FindingModal({
             <a href={ghLink} target="_blank" rel="noreferrer noopener"
               className={`${btn} border-line bg-surface2 text-dim`}>Open on GitHub ↗</a>
           )}
-          <button onClick={() => onStatus?.("resolved")} className={`${btn} border-ok/40 bg-ok/10 text-ok`}>
-            <Icon name="check" className="w-3.5 h-3.5" /> Resolved
-          </button>
-          <button onClick={() => onStatus?.("ignored")} className={`${btn} border-line bg-surface2 text-dim`}>
-            <Icon name="x" className="w-3.5 h-3.5" /> Ignored
-          </button>
-          {supStatus && (
-            <button onClick={() => onStatus?.("open")} className={`${btn} border-line bg-surface2 text-dim`}>Reopen</button>
+          {!readOnly && (
+            <>
+              <button onClick={() => onStatus?.("resolved")} className={`${btn} border-ok/40 bg-ok/10 text-ok`}>
+                <Icon name="check" className="w-3.5 h-3.5" /> Resolved
+              </button>
+              <button onClick={() => onStatus?.("ignored")} className={`${btn} border-line bg-surface2 text-dim`}>
+                <Icon name="x" className="w-3.5 h-3.5" /> Ignored
+              </button>
+              {supStatus && (
+                <button onClick={() => onStatus?.("open")} className={`${btn} border-line bg-surface2 text-dim`}>Reopen</button>
+              )}
+            </>
           )}
         </>
       }
@@ -231,10 +241,12 @@ export default function FindingModal({
             <ul className="m-0 pl-4 flex flex-col gap-1.5">
               {ex.falsePositives.map((f, i) => <li key={i} className="text-[13px] text-dim leading-relaxed">{f}</li>)}
             </ul>
-            <button onClick={() => onStatus?.("ignored")}
-              className="self-start px-3 py-1.5 rounded-lg text-xs font-semibold border border-ok/40 bg-ok/10 text-ok">
-              Mark Ignored
-            </button>
+            {!readOnly && (
+              <button onClick={() => onStatus?.("ignored")}
+                className="self-start px-3 py-1.5 rounded-lg text-xs font-semibold border border-ok/40 bg-ok/10 text-ok">
+                Mark Ignored
+              </button>
+            )}
           </div>
         )}
 

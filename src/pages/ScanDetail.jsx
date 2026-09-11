@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { Card, Badge, Spinner, EmptyState, useToast } from "../components/ui.jsx";
+import { Card, Badge, Spinner, EmptyState, Modal, useToast } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import StatusPill from "../components/StatusPill.jsx";
@@ -25,6 +25,21 @@ const fpOf = (f) => {
 const statusTone = { completed: "green", running: "blue", queued: "yellow", failed: "red" };
 const patTone = { danger: "red", warn: "yellow", info: "blue" };
 
+// Does a finding row fall under a status chip? ONE predicate, shared by the
+// table filter and the chip counts, so the number on a chip is exactly the rows
+// the chip shows. A feature the scan found is Implemented — the locked state —
+// so it is excluded from Open, Resolved and Ignored, and from Skipped: a
+// feature row is re-detected by every scan, never skipped.
+const isImplementedRow = (x) => x._feature && x._present;
+function matchesStatus(x, status) {
+  if (!status) return true;
+  if (status === "implemented") return isImplementedRow(x);
+  if (status === "skipped") return !!x._sup && !x._feature;
+  if (isImplementedRow(x)) return false;
+  if (status === "open") return !x._sup;
+  return x._sup === status; // resolved | ignored
+}
+
 export default function ScanDetail() {
   const { id } = useParams();
   const { user, isImpersonating } = useAuth();
@@ -37,6 +52,7 @@ export default function ScanDetail() {
   const [featureFilter, setFeatureFilter] = useState(false); // show only Common Feature rows
   const [supMap, setSupMap] = useState({}); // fingerprint -> status
   const [openId, setOpenId] = useState(null); // finding._id shown in the detail modal
+  const [showFindingsInfo, setShowFindingsInfo] = useState(false); // "About Findings" explainer
 
   // Super admins read across all orgs (the scan may belong to any tenant), then
   // act within that scan's own organization for writes.
@@ -98,25 +114,51 @@ export default function ScanDetail() {
   const featureRows = useMemo(() => rows.filter((r) => r._feature), [rows]);
   const featuresPresent = featureRows.filter((f) => f._present).length;
 
+  // Scan-wide severity counts — the header card and the About Findings modal
+  // describe the whole scan, whatever filter is active.
   const counts = useMemo(() => {
     const c = { critical: 0, risk: 0, major: 0, minor: 0 };
     rows.forEach((r) => { c[r._level.key]++; });
     return c;
   }, [rows]);
 
-  // Status counts. "skipped" = suppressed on future scans (resolved OR ignored).
-  const statusCounts = useMemo(() => {
-    const c = { open: 0, resolved: 0, ignored: 0, skipped: 0, implemented: 0 };
+  // Chip counts. Each strip is counted with its OWN filter removed and every
+  // other filter applied — the rule Bug History's facets use — so the chip you
+  // click never zeroes its neighbours, and the other strip answers "how are
+  // THESE rows split": click Minor and the status strip shows how the Minor
+  // rows divide into Open / Resolved / Ignored / Skipped / Implemented.
+  const chipLevelCounts = useMemo(() => {
+    const c = { critical: 0, risk: 0, major: 0, minor: 0, all: 0 };
     rows.forEach((r) => {
+      if (!matchesStatus(r, statusFilter) || (featureFilter && !r._feature)) return;
+      c[r._level.key]++;
+      c.all++;
+    });
+    return c;
+  }, [rows, statusFilter, featureFilter]);
+  // The Common Features toggle is its own filter, so it drops that one and
+  // keeps both severity and status.
+  const chipFeatureCount = useMemo(
+    () => rows.filter((r) => r._feature && matchesStatus(r, statusFilter) && (!levelFilter || r._level.key === levelFilter)).length,
+    [rows, statusFilter, levelFilter]
+  );
+
+  // Status counts for the status strip, scoped by severity + the feature
+  // toggle. "skipped" = suppressed on future scans (resolved OR ignored).
+  const statusCounts = useMemo(() => {
+    const c = { open: 0, resolved: 0, ignored: 0, skipped: 0, implemented: 0, all: 0 };
+    rows.forEach((r) => {
+      if ((levelFilter && r._level.key !== levelFilter) || (featureFilter && !r._feature)) return;
+      c.all++;
       // A feature the scan actually found is Implemented, whatever anyone set
       // earlier — the code is the truth, so it is neither Open nor suppressed.
-      if (r._feature && r._present) { c.implemented++; return; }
+      if (isImplementedRow(r)) { c.implemented++; return; }
       if (r._sup === "resolved") { c.resolved++; if (!r._feature) c.skipped++; }
       else if (r._sup === "ignored") { c.ignored++; if (!r._feature) c.skipped++; }
       else c.open++;
     });
     return c;
-  }, [rows]);
+  }, [rows, levelFilter, featureFilter]);
 
   if (error) return <EmptyState icon="⚠" title="Scan not found" hint={error} />;
   if (!scan) return <div className="grid place-items-center py-20 text-muted"><Spinner className="w-6 h-6" /></div>;
@@ -184,7 +226,7 @@ export default function ScanDetail() {
         // removing the row from a later scan.
         return (
           <span onClick={(e) => e.stopPropagation()}>
-            <StatusPill value={f._sup || "open"} options={["open", "resolved", "ignored"]} suppressed={!!f._sup}
+            <StatusPill value={f._sup || "open"} options={["open", "resolved", "ignored"]} suppressed={!!f._sup && !f._feature}
               onChange={(s) => setFindingStatus([f], s)} />
           </span>
         );
@@ -195,14 +237,9 @@ export default function ScanDetail() {
   // (Plain computation — must stay below the early returns, so no hook here.)
   let visibleRows = levelFilter ? rows.filter((x) => x._level.key === levelFilter) : rows;
   if (featureFilter) visibleRows = visibleRows.filter((x) => x._feature);
-  // `_implemented` is the locked state, so it is excluded from Open, and from
-  // Skipped — a feature row is re-detected by every scan, never skipped.
-  const isImplemented = (x) => x._feature && x._present;
-  if (statusFilter === "open") visibleRows = visibleRows.filter((x) => !x._sup && !isImplemented(x));
-  else if (statusFilter === "resolved") visibleRows = visibleRows.filter((x) => x._sup === "resolved" && !isImplemented(x));
-  else if (statusFilter === "ignored") visibleRows = visibleRows.filter((x) => x._sup === "ignored" && !isImplemented(x));
-  else if (statusFilter === "skipped") visibleRows = visibleRows.filter((x) => !!x._sup && !x._feature);
-  else if (statusFilter === "implemented") visibleRows = visibleRows.filter(isImplemented);
+  // Same predicate the status chips are counted with (matchesStatus, top of
+  // file), so a chip's number is exactly the rows it shows.
+  if (statusFilter) visibleRows = visibleRows.filter((x) => matchesStatus(x, statusFilter));
 
   // Index of the finding shown in the detail modal, within the CURRENTLY VISIBLE
   // rows — so prev/next walk the filtered list, and a finding that a filter
@@ -221,10 +258,16 @@ export default function ScanDetail() {
   const Chips = () => (
     <div className="flex items-center gap-1.5 flex-wrap">
       <span className={facetLabel}>Severity</span>
-      <button onClick={() => setLevelFilter(null)} className={allCls(levelFilter === null)}>All {num(rows.length, levelFilter === null)}</button>
+      <button onClick={() => setLevelFilter(null)} className={allCls(levelFilter === null)}>All {num(chipLevelCounts.all, levelFilter === null)}</button>
+      {/* A level the scan has none of stays hidden, as before. One that only the
+          current status selection empties is dimmed and disabled instead, so the
+          strip keeps its shape — never while it is the active chip, though, or
+          it could not be clicked off. */}
       {Object.values(LEVEL).reverse().map((l) => counts[l.key] > 0 && (
-        <button key={l.key} onClick={() => setLevelFilter(levelFilter === l.key ? null : l.key)} className={dotCls(l.cls, levelFilter === l.key)}>
-          <span className="w-1.5 h-1.5 rounded-full bg-current" /> {l.label} {num(counts[l.key], levelFilter === l.key)}
+        <button key={l.key} disabled={!chipLevelCounts[l.key] && levelFilter !== l.key}
+          onClick={() => setLevelFilter(levelFilter === l.key ? null : l.key)}
+          className={dotCls(l.cls, levelFilter === l.key, !chipLevelCounts[l.key] && levelFilter !== l.key)}>
+          <span className="w-1.5 h-1.5 rounded-full bg-current" /> {l.label} {num(chipLevelCounts[l.key], levelFilter === l.key)}
         </button>
       ))}
       {/* Common Features sits on this row rather than one of its own: it filters
@@ -232,10 +275,11 @@ export default function ScanDetail() {
           chrome than it earned. Shown only when the scan has feature rows. */}
       {featureRows.length > 0 && (
         <button
+          disabled={!chipFeatureCount && !featureFilter}
           onClick={() => setFeatureFilter((v) => !v)}
           title={`${featuresPresent} of ${featureRows.length} present`}
-          className={dotCls("bg-brand/15 text-brand", featureFilter)}>
-          <span className="w-1.5 h-1.5 rounded-full bg-current" /> Common Features {num(featureRows.length, featureFilter)}
+          className={dotCls("bg-brand/15 text-brand", featureFilter, !chipFeatureCount && !featureFilter)}>
+          <span className="w-1.5 h-1.5 rounded-full bg-current" /> Common Features {num(chipFeatureCount, featureFilter)}
         </button>
       )}
     </div>
@@ -254,12 +298,14 @@ export default function ScanDetail() {
   const StatusChips = () => (
     <div className="flex items-center gap-1.5 flex-wrap">
       <span className={facetLabel}>Status</span>
-      <button onClick={() => setStatusFilter(null)} className={allCls(statusFilter === null)}>All {num(rows.length, statusFilter === null)}</button>
+      <button onClick={() => setStatusFilter(null)} className={allCls(statusFilter === null)}>All {num(statusCounts.all, statusFilter === null)}</button>
       {STATUS_CHIPS.map((s) => {
         const n = statusCounts[s.key];
         const active = statusFilter === s.key;
+        // Never disabled while active, or the chip could not be clicked off
+        // after the other strip's selection emptied it.
         return (
-          <button key={s.key} disabled={!n} onClick={() => setStatusFilter(active ? null : s.key)} className={dotCls(s.tint, active, !n)}>
+          <button key={s.key} disabled={!n && !active} onClick={() => setStatusFilter(active ? null : s.key)} className={dotCls(s.tint, active, !n && !active)}>
             <span className="w-1.5 h-1.5 rounded-full bg-current" /> {s.label} {num(n, active)}
           </button>
         );
@@ -291,12 +337,20 @@ export default function ScanDetail() {
       {/* stat cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
-          { label: "Findings", value: total.toLocaleString(), icon: "scan", tone: "bg-brand/12 text-brand" },
+          // `info` puts an ⓘ on the card that opens the "About Findings" explainer
+          // below. Display only — the number and how it is computed are unchanged.
+          { label: "Findings", value: total.toLocaleString(), icon: "scan", tone: "bg-brand/12 text-brand", info: () => setShowFindingsInfo(true) },
           { label: "Files scanned", value: scan.filesScanned?.toLocaleString() || 0, icon: "repo", tone: "bg-violet-500/12 text-violet-300" },
           { label: "Duration", value: `${(scan.durationMs / 1000).toFixed(1)}s`, icon: "schedule", tone: "bg-warn/12 text-warn" },
           { label: "Critical + Risk", value: counts.critical + counts.risk, icon: "alert", tone: "bg-danger/12 text-danger" },
         ].map((s) => (
-          <Card key={s.label} className="card-hover">
+          <Card key={s.label} className="card-hover relative">
+            {s.info && (
+              <button type="button" onClick={s.info} title="What does this count?" aria-label="About Findings"
+                className="absolute top-3 right-3 w-7 h-7 grid place-items-center rounded-lg text-dim hover:text-ink hover:bg-surface2">
+                <Icon name="info" className="w-4 h-4" />
+              </button>
+            )}
             <div className={`w-9 h-9 grid place-items-center rounded-lg ${s.tone} mb-3`}><Icon name={s.icon} className="w-[18px] h-[18px]" /></div>
             <p className="text-[26px] font-bold text-ink leading-none">{s.value}</p>
             <p className="text-sm text-dim mt-1.5">{s.label}</p>
@@ -304,11 +358,66 @@ export default function ScanDetail() {
         ))}
       </div>
 
+      {/* "About Findings" — what the headline number counts. Reads `total` and
+          `counts` exactly as the cards above do, so the figures always agree. */}
+      <Modal open={showFindingsInfo} onClose={() => setShowFindingsInfo(false)} title="About Findings"
+        footer={<button className="btn-ghost" onClick={() => setShowFindingsInfo(false)}>Got it</button>}>
+        <div className="flex flex-col gap-4 text-sm text-dim">
+          <p className="text-base font-semibold text-ink leading-snug">A finding is one match of one scan rule at one place in the code.</p>
+          <p><b className="text-ink font-semibold">Findings</b> is the total number of matches in this scan — every rule, every severity — after anything you marked Resolved or Ignored on an earlier scan of this repository has been removed. The same value on five lines is five findings: it counts occurrences, not distinct problems.</p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 rounded-xl border border-line bg-surface2 overflow-hidden">
+            {[
+              ["Findings", total, "text-ink"],
+              ["Critical + Risk", counts.critical + counts.risk, "text-danger"],
+              ["Major + Minor", counts.major + counts.minor, "text-ink"],
+            ].map(([k, v, tone], i) => (
+              <div key={k} className={`px-3 py-2.5 ${i < 2 ? "border-b sm:border-b-0 sm:border-r border-line" : ""}`}>
+                <p className="text-[10.5px] font-semibold tracking-[.08em] uppercase text-muted">{k}</p>
+                <p className={`text-lg font-bold tabular-nums leading-tight mt-0.5 ${tone}`}>{v.toLocaleString()}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold text-ink mb-2">
+                <span className="w-[18px] h-[18px] grid place-items-center rounded-md bg-ok/15 text-ok text-[11px] font-bold" aria-hidden="true">✓</span>Counted
+              </h4>
+              <ul className="m-0 pl-3.5 list-disc marker:text-line2 flex flex-col gap-1.5 text-[13px] leading-snug">
+                <li><b className="text-ink font-semibold">Built-in rules</b> — secrets, credentials, PII, links, network addresses, contact details.</li>
+                <li><b className="text-ink font-semibold">Custom rules</b> — your organisation's rules and the shared rule packs.</li>
+                <li><b className="text-ink font-semibold">One status row per required-pattern rule</b>, such as a Common Feature: Exists or Does Not Exist.</li>
+              </ul>
+            </div>
+            <div>
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold text-ink mb-2">
+                <span className="w-[18px] h-[18px] grid place-items-center rounded-md bg-surface2 border border-line2 text-muted text-[11px] font-bold" aria-hidden="true">–</span>Not counted
+              </h4>
+              <ul className="m-0 pl-3.5 list-disc marker:text-line2 flex flex-col gap-1.5 text-[13px] leading-snug">
+                <li><b className="text-ink font-semibold">Matches suppressed earlier</b> — marked Resolved or Ignored on a previous scan.</li>
+                <li><b className="text-ink font-semibold">Text inside comments</b> — stripped before matching; Common Feature markers are the exception.</li>
+                <li><b className="text-ink font-semibold">Skipped files</b> — binaries, lock files, ignored paths and your excluded extensions, folders and files.</li>
+              </ul>
+            </div>
+          </div>
+
+          <p><b className="text-ink font-semibold">Critical + Risk</b> is the part of this number classed as Critical (secrets, credentials, danger-rated rules) or Security Risk (PII, links to internal addresses). Everything else is Major or Minor.</p>
+          <p><b className="text-ink font-semibold">Findings are not Bugs.</b> A finding is scan evidence. Only secrets, credentials, PII and custom rules with auto-create bug switched on become Bugs (up to 15,000 per scan). Common Features never do.</p>
+
+          <div className="flex items-start gap-2.5 rounded-xl px-3.5 py-3 bg-brand/8 border border-brand/25 text-ink text-[13px]">
+            <Icon name="info" className="w-4 h-4 mt-0.5 text-brand shrink-0" />
+            <span>A scan stores up to <b className="font-semibold">15,000</b> findings. This counter always shows the true total, so it can be higher than the table below on a very noisy repository.</span>
+          </div>
+        </div>
+      </Modal>
+
       {scan.error && <p className="text-danger text-sm mb-4">Error: {scan.error}</p>}
 
       <div className="flex items-start gap-2.5 text-sm rounded-xl px-4 py-3 mb-4 bg-brand/8 border border-brand/25 text-ink">
         <Icon name="alert" className="w-4 h-4 mt-0.5 text-brand shrink-0" />
-        <span>Mark findings <b className="text-ok">Resolved</b> or <b className="text-muted">Ignored</b> to suppress them — they'll be skipped on this repository's future scans. Set back to <b>Open</b> to un-suppress.</span>
+        <span>Mark findings <b className="text-ok">Resolved</b> or <b className="text-muted">Ignored</b> to suppress them — they'll be skipped on this repository's future scans. Set back to <b>Open</b> to un-suppress.{" "}
+          <Link to={`/issue-groups?repository=${repoId}&scan=${scan._id}`} className="text-brand font-semibold whitespace-nowrap hover:underline">Go to Similar Bugs Groups →</Link></span>
       </div>
 
       <div className="flex items-center justify-between mb-3">

@@ -51,6 +51,60 @@ function Legend({ items }) {
 }
 
 /* ---------- Area chart ---------- */
+// Common Feature posture: how many catalogue features the repositories in scope
+// actually implement. Scoped by the same organisation filter as everything else
+// on this page — the server applies it, this only renders what it returns.
+function FeatureCard({ features }) {
+  const f = features || { total: 0, implemented: 0, missing: 0 };
+  const pct = f.total ? Math.round((f.implemented / f.total) * 100) : 0;
+
+  const rows = [
+    ["Features checked", f.total, "bg-brand", "text-ink"],
+    ["Implemented", f.implemented, "bg-ok", "text-ok"],
+    ["Not implemented", f.missing, "bg-line2", "text-ink"],
+  ];
+
+  return (
+    <Card>
+      <h3 className="font-semibold text-ink mb-4">Common Features</h3>
+
+      {f.total === 0 ? (
+        // Nothing scanned for features yet — say so rather than showing 0%.
+        <p className="text-muted text-sm py-6">No feature checks in this scope yet.</p>
+      ) : (
+        <>
+          <div className="flex items-end gap-3 mb-3">
+            <span className="text-[34px] font-bold text-ink leading-none tracking-tight tabular-nums">
+              {f.implemented}
+            </span>
+            <span className="text-xs text-muted pb-1.5">of {f.total} implemented · {pct}%</span>
+          </div>
+
+          <div className="h-2.5 rounded-full bg-line2 overflow-hidden mb-4">
+            <div className="h-full bg-ok rounded-full" style={{ width: `${pct}%` }} />
+          </div>
+
+          <div className="space-y-3 text-sm">
+            {rows.map(([label, value, dot, tone]) => (
+              <div key={label} className="flex items-center justify-between">
+                <span className="flex items-center gap-2.5 text-dim">
+                  <span className={`w-2 h-2 rounded-full ${dot}`} />
+                  {label}
+                </span>
+                <b className={`${tone} tabular-nums font-semibold`}>{value}</b>
+              </div>
+            ))}
+          </div>
+
+          <p className="text-[11.5px] text-muted mt-4 leading-relaxed">
+            Latest completed scan per repository. A feature counts as implemented if any repository in scope has it.
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function AreaChart({ values }) {
   const w = 600, h = 160;
   if (!values.length) return <div className="h-40 grid place-items-center text-muted text-sm">No scan data yet.</div>;
@@ -212,13 +266,16 @@ export default function Reports() {
           </div>
           <AreaChart values={scanTrend} />
         </Card>
-        <Card>
-          <h3 className="font-semibold text-ink mb-4">Bugs by severity</h3>
-          <div className="flex items-center gap-5">
-            <Donut segments={sevSeg} centerTop={totalBugs} centerSub="total" />
-            <Legend items={sevSeg.filter((s) => s.value > 0)} />
-          </div>
-        </Card>
+        <div className="flex flex-col gap-5">
+          <FeatureCard features={data.features} />
+          <Card>
+            <h3 className="font-semibold text-ink mb-4">Bugs by severity</h3>
+            <div className="flex items-center gap-5">
+              <Donut segments={sevSeg} centerTop={totalBugs} centerSub="total" />
+              <Legend items={sevSeg.filter((s) => s.value > 0)} />
+            </div>
+          </Card>
+        </div>
       </div>
 
       {/* status + top types */}

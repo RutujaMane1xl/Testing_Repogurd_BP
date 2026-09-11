@@ -22,12 +22,31 @@ export default function DataTable({
   renderExpanded, renderCard, rowActions, exportName = "export",
   emptyTitle = "Nothing here yet", emptyHint, emptyIcon = "📭", toolbar, facets, onRowClick,
   fetcher, filterDeps, searchPlaceholder = "Global search…",
+  // Server mode: bump to refetch the current page in place — unlike a
+  // `filterDeps` change, which resets to page 1 — e.g. after a row action.
+  refreshKey,
+  // Controlled sort (optional): pass `sort` ({ key, dir }) and `onSortChange`
+  // and the table reads its order from the page — so a Sort box elsewhere on
+  // the page and the column headers drive one value. Omit both and the table
+  // keeps its own sort state, as every existing caller does.
+  sort: sortProp, onSortChange,
+  // Section headings (optional): `sectionKey(row)` names the section a row
+  // belongs to and `renderSection(row)` draws its heading; a heading is
+  // inserted wherever consecutive rows change section, so a table sorted by
+  // that key reads as groups (project → repositories). Omit for no headings.
+  sectionKey, renderSection,
 }) {
   const isServer = typeof fetcher === "function";
 
   const [query, setQuery] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [sort, setSort] = useState(initialSort || null);
+  const [sortState, setSortState] = useState(initialSort || null);
+  const sort = sortProp !== undefined ? sortProp : sortState;
+  const setSort = (next) => {
+    const value = typeof next === "function" ? next(sort) : next;
+    if (sortProp === undefined) setSortState(value);
+    onSortChange?.(value);
+  };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
   const [selected, setSelected] = useState(new Set());
@@ -39,6 +58,7 @@ export default function DataTable({
   const [serverLoading, setServerLoading] = useState(isServer);
   const reqId = useRef(0);
   const filterKey = JSON.stringify(filterDeps ?? null);
+  const lastSig = useRef(null); // what the last server fetch was for (see the fetch effect)
 
   const visibleCols = columns.filter((c) => !hidden.has(c.key));
   const cellText = (c, r) => (c.exportValue ? c.exportValue(r) : r[c.key]);
@@ -73,7 +93,16 @@ export default function DataTable({
     if (!isServer) return;
     let cancelled = false;
     const id = ++reqId.current;
-    setServerLoading(true);
+    // A refetch asked for through `refreshKey` alone is QUIET: the rows already
+    // on screen stay there — and anything expanded under them stays mounted —
+    // until the new page arrives. A row action must not flash the whole table
+    // into skeletons and rebuild what the user had open. Every other trigger
+    // (page, sort, search, filters) still shows the skeletons, because there the
+    // old rows are the wrong rows.
+    const sig = JSON.stringify([page, pageSize, sort?.key, sort?.dir, debouncedQ, filterKey]);
+    const quiet = lastSig.current === sig;
+    lastSig.current = sig;
+    if (!quiet) setServerLoading(true);
     Promise.resolve(fetchPage())
       .then((res) => {
         if (cancelled || id !== reqId.current) return;
@@ -87,7 +116,7 @@ export default function DataTable({
       .finally(() => { if (!cancelled && id === reqId.current) setServerLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isServer, page, pageSize, sort?.key, sort?.dir, debouncedQ, filterKey]);
+  }, [isServer, page, pageSize, sort?.key, sort?.dir, debouncedQ, filterKey, refreshKey]);
 
   /* ---------- client mode: filter + sort in memory ---------- */
   const filtered = useMemo(() => {
@@ -292,10 +321,16 @@ export default function DataTable({
                 {rowActions && <td className="cell sticky right-0 bg-surface" />}
               </tr>
             ))}
-            {!busy && pageRows.map((r) => {
+            {!busy && pageRows.map((r, i) => {
               const id = getId(r); const isSel = selected.has(id); const isExp = expanded.has(id);
+              const newSection = sectionKey && (i === 0 || sectionKey(pageRows[i - 1]) !== sectionKey(r));
               return (
                 <Fragment key={id}>
+                  {newSection && (
+                    <tr className="border-b border-line/60">
+                      <td colSpan={colCount} className="px-4 py-1.5 bg-surface2/60 text-[10px] uppercase tracking-wider font-bold text-muted">{renderSection ? renderSection(r) : sectionKey(r)}</td>
+                    </tr>
+                  )}
                   <tr onClick={() => onRowClick?.(r)}
                     className={`dt-row group/row border-b border-line/60 ${onRowClick ? "cursor-pointer" : ""} ${isSel ? "bg-brand/5" : "hover:bg-surface2/40"}`}>
                     {selectable && <td className="cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="accent-[rgb(var(--c-accent))] w-4 h-4 align-middle" checked={isSel} onChange={() => toggleSel(id)} /></td>}

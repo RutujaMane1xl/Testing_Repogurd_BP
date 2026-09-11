@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { PageHeader, Card, Badge, Field, Spinner, useToast, useConfirm } from "../components/ui.jsx";
@@ -66,6 +66,12 @@ export default function CommonFeatures() {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState("");
 
+  // Read by the poller below, which must not close over stale values.
+  const cfgRef = useRef(null);
+  const busyRef = useRef("");
+  cfgRef.current = cfg;
+  busyRef.current = busy;
+
   const load = (c) => {
     setCfg(c);
     setEndpointUrl(c.endpointUrl || "");
@@ -97,6 +103,44 @@ export default function CommonFeatures() {
       .finally(() => setListing(false));
   }, [isSuper, page, pageSize, debouncedQ]);
   useEffect(() => { loadList(); }, [loadList]);
+
+  // Keep the page current on its own, so nobody has to reload to see what the
+  // hourly sync did.
+  //
+  // Only the small summary is polled; the catalogue list is re-fetched solely
+  // when `lastSyncAt` actually moves, which is at most once an hour. It calls
+  // setCfg directly and NEVER load() — load() resets the endpoint and key
+  // boxes, so polling through it would wipe whatever is being typed.
+  useEffect(() => {
+    if (!isSuper) return;
+    let stop = false;
+
+    const tick = async () => {
+      // Nothing worth doing in a hidden tab, and never while a manual action is
+      // mid-flight — that has its own refresh and would be clobbered.
+      if (document.hidden || busyRef.current) return;
+      try {
+        const next = await api.get("/common-features");
+        if (stop) return;
+        const moved = String(cfgRef.current?.lastSyncAt) !== String(next.lastSyncAt);
+        setCfg(next);
+        if (moved) loadList();
+      } catch { /* keep polling — a blip should not stop the page updating */ }
+    };
+
+    const id = setInterval(tick, 60000);
+    // Coming back to the tab is the moment the numbers are most likely stale.
+    const onVisible = () => { if (!document.hidden) tick(); };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      stop = true;
+      clearInterval(id);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isSuper, loadList]);
 
   if (!isSuper) {
     return (

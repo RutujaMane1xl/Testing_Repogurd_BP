@@ -10,6 +10,8 @@ import Schedules from "./pages/Schedules.jsx";
 import Scans from "./pages/Scans.jsx";
 import ScanDetail from "./pages/ScanDetail.jsx";
 import Bugs from "./pages/Bugs.jsx";
+import BugHistory from "./pages/BugHistory.jsx";
+import IssueGroups from "./pages/IssueGroups.jsx";
 import Reports from "./pages/Reports.jsx";
 import Users from "./pages/Users.jsx";
 import Roles from "./pages/Roles.jsx";
@@ -69,6 +71,8 @@ export default function App() {
         <Route path="/scans" element={<Scans />} />
         <Route path="/scans/:id" element={<ScanDetail />} />
         <Route path="/bugs" element={<Bugs />} />
+        <Route path="/bug-history" element={<BugHistory />} />
+        <Route path="/issue-groups" element={<IssueGroups />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/users" element={<Users />} />
         <Route path="/roles" element={<Roles />} />

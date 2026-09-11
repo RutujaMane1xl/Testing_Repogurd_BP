@@ -7,8 +7,10 @@ const TONE = {
   in_progress: "bg-warn/12 border-warn/30 text-warn",
   resolved: "bg-ok/12 border-ok/40 text-ok",
   ignored: "bg-surface2 border-line2 text-muted",
+  // A group whose members hold different statuses (Similar Bugs Groups).
+  partly: "bg-warn/12 border-warn/30 text-warn",
 };
-const LABEL = { open: "Open", in_progress: "In progress", resolved: "Resolved", ignored: "Ignored" };
+const LABEL = { open: "Open", in_progress: "In progress", resolved: "Resolved", ignored: "Ignored", partly: "Partly" };
 
 /**
  * props: value, onChange(status), options[], suppressed (show "skipped" tag)

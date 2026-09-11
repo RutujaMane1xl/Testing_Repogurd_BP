@@ -87,9 +87,21 @@ export function Select({ value, onChange, options, className = "", invalid = fal
       value={value}
       onChange={(e) => onChange(e.target.value)}
     >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>{o.label}</option>
-      ))}
+      {/* An option may instead be a group — { label, options: [...] } — which
+          renders as an <optgroup>. Every existing caller passes flat options
+          and is unaffected; the browser handles the indenting, the keyboard
+          and the screen-reader announcement for free. */}
+      {options.map((o) =>
+        Array.isArray(o.options) ? (
+          <optgroup key={o.label} label={o.label}>
+            {o.options.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
+          </optgroup>
+        ) : (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        )
+      )}
     </select>
   );
 }

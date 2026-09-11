@@ -28,6 +28,8 @@ const NAV = [
     { to: "/database-advisor", label: "Database Advisor", icon: "braces", perm: ["view:database_advisor", "view:repositories"] },
     { to: "/schedules", label: "Schedules", icon: "schedule", perm: "view:schedules", tour: "schedules" },
     { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports", tour: "scans" },
+    { to: "/issue-groups", label: "Similar Bugs Groups", icon: "columns", perm: "view:similar_bugs_groups" },
+    { to: "/bug-history", label: "Bug History", icon: "bug", perm: "view:bug_history" },
     // "Bugs" removed from the sidebar on request. The /bugs route, its
     // permission and the page itself are all untouched — the page is still
     // reachable by URL, and restoring this one line brings the menu item back.
@@ -94,7 +96,7 @@ function ViewAsCountdown({ expiresAt }) {
 
 const CRUMB = {
   "/": "Dashboard", "/reports": "Reports", "/projects": "Projects", "/repositories": "Repositories",
-  "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/users": "System Users",
+  "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/bug-history": "Bug History", "/issue-groups": "Similar Bugs Groups", "/users": "System Users",
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log", "/form-validation-audit": "Form Validation Audit", "/database-advisor": "Database Advisor",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/common-features": "Common Features", "/feature-status-api": "Webhook Settings", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",

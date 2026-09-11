@@ -125,6 +125,16 @@ const GUIDES = {
       { b: "Reopen anytime", t: "set it back to Open to un-suppress.", perm: "view:bugs" },
     ],
   },
+  "/issue-groups": {
+    icon: "columns", title: "How Similar Bugs Groups work",
+    bullets: [
+      { t: "The bugs of a repository's latest scan, grouped by the rule that raised them — or by rule + matched value, or by file." },
+      { b: "Act on a group", t: "choose Resolved, Ignored or Open on a group row and every bug in it changes at once.", perm: "view:similar_bugs_groups" },
+      { b: "Select several", t: "tick groups and use the bulk bar to resolve, ignore or reopen them together.", perm: "view:similar_bugs_groups" },
+      { b: "Look inside", t: "expand a group to see its bugs; click one to open it in full — evidence, why it fired, how to fix it — and change it on its own. The group then reads Partly.", perm: "view:similar_bugs_groups" },
+      { t: "Resolved and Ignored are skipped on the repository's future scans, exactly as on Scan Detail. Common Features still missing at the next scan come back as Open." },
+    ],
+  },
   "/custom-patterns": {
     icon: "braces", title: "How Custom Patterns work",
     bullets: [
