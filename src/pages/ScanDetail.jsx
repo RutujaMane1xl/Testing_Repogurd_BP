@@ -198,7 +198,18 @@ export default function ScanDetail() {
         const text = f._present
           ? (f.foundFile ? `${f.foundFile}:${f.foundLine}` : "found in this repository")
           : (f.marker || "not found in this repository");
-        return <span className="font-mono text-xs text-muted break-all">{text}</span>;
+        // Which of the two sources satisfied it: a code comment, or a
+        // `.featureos` manifest declaration. Scans from before the manifest
+        // pass carry no source and show none.
+        const source = f._present && f.foundFile ? f.foundSource : null;
+        return (
+          <span className="font-mono text-xs text-muted break-all">
+            {text}
+            {source && (
+              <span className={`ml-2 font-sans text-[10px] font-bold tracking-wider uppercase px-1.5 py-px rounded border ${source === "manifest" ? "border-brand/50 text-brand" : "border-line2 text-muted"}`}>{source}</span>
+            )}
+          </span>
+        );
       } },
     { key: "line", header: "Line", sortable: true,
       // Line 0 does not exist — a repository-level row has no line.
@@ -387,7 +398,7 @@ export default function ScanDetail() {
               <ul className="m-0 pl-3.5 list-disc marker:text-line2 flex flex-col gap-1.5 text-[13px] leading-snug">
                 <li><b className="text-ink font-semibold">Built-in rules</b> — secrets, credentials, PII, links, network addresses, contact details.</li>
                 <li><b className="text-ink font-semibold">Custom rules</b> — your organisation's rules and the shared rule packs.</li>
-                <li><b className="text-ink font-semibold">One status row per required-pattern rule</b>, such as a Common Feature: Exists or Does Not Exist.</li>
+                <li><b className="text-ink font-semibold">One status row per required-pattern rule</b>, such as a Common Feature: Exists when its marker sits in a code comment or a JSON file inside a <code>.featureos</code> folder declares it, otherwise Does Not Exist.</li>
               </ul>
             </div>
             <div>

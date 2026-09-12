@@ -450,6 +450,15 @@ export function writeAuditEntry(e) {`}
                   The marker must sit in a comment — <code>//</code>, <code>/* */</code>, <code>#</code> or{" "}
                   <code>&lt;!-- --&gt;</code>. It ends at the <code>@</code>; anything after that is ignored.
                 </p>
+                <pre className="bg-surface2 border border-line rounded-lg px-3 py-2.5 text-[11px] font-mono text-dim overflow-x-auto mt-3">
+{`.featureos/templates.json
+{ "marker": "featureos:audit-log@" }`}
+                </pre>
+                <p className="text-[11.5px] text-muted mt-2.5 leading-relaxed">
+                  <b className="text-ink font-semibold">Or in a manifest.</b> Any JSON file inside a <code>.featureos</code> folder that
+                  declares the marker under <code>"marker"</code> — one object, or a list of them — marks the feature Exists as
+                  well. Either source is enough.
+                </p>
               </div>
             </div>
 

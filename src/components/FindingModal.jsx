@@ -117,6 +117,10 @@ export default function FindingModal({
   // A custom rule's own description IS its explanation — no separate entry.
   const customDesc = info?.source === "custom" ? info.description : "";
   const snippet = Array.isArray(finding.snippet) && finding.snippet.length ? finding.snippet : null;
+  // A repository-level row (a Common Feature) has line 0; its evidence is the
+  // line the marker was found on, and the marker is what to highlight there.
+  const hitLine = finding.foundLine || finding.line;
+  const hitText = finding.marker || finding.match;
 
   const repoUrl = scan?.repository?.url || "";
   const branch = scan?.repository?.branch || "main";
@@ -193,9 +197,9 @@ export default function FindingModal({
           <pre className="m-0 p-3 rounded-lg bg-bg border border-line font-mono text-[11.5px] leading-[1.75] text-ink overflow-x-auto">
             {snippet
               ? snippet.map((l) => (
-                  <div key={l.n} className={l.n === finding.line ? "bg-danger/10 -mx-3 px-3" : ""}>
+                  <div key={l.n} className={l.n === hitLine ? "bg-danger/10 -mx-3 px-3" : ""}>
                     <span className="text-muted select-none">{String(l.n).padStart(4, " ")} </span>
-                    {l.n === finding.line ? markMatch(l.t, finding.match) : l.t}
+                    {l.n === hitLine ? markMatch(l.t, hitText) : l.t}
                   </div>
                 ))
               : (
