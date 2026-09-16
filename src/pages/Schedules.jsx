@@ -6,7 +6,7 @@ import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import RepoSelect from "../components/RepoSelect.jsx";
-import CategoryPicker from "../components/CategoryPicker.jsx";
+import CategoryPicker, { isNoneSelected } from "../components/CategoryPicker.jsx";
 import { orgColumn, useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 
 const STATUS = ["active", "paused"];
@@ -184,7 +184,7 @@ export default function Schedules() {
       <Modal open={open} onClose={() => setOpen(false)} title={editingId ? "Edit Schedule" : "New Schedule"} wide
         footer={<>
           <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
-          <button className="btn-primary" onClick={save} disabled={saving || !form.name || !form.repository}>{saving ? <Spinner /> : editingId ? "Save changes" : "Create"}</button>
+          <button className="btn-primary" onClick={save} disabled={saving || !form.name || !form.repository || isNoneSelected(form.scanCategories)}>{saving ? <Spinner /> : editingId ? "Save changes" : "Create"}</button>
         </>}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Schedule name" required error={errors.name}><input className={inputCls(errors.name)} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors({ ...errors, name: undefined }); }} placeholder="e.g. Nightly security scan" /></Field>

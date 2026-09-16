@@ -534,15 +534,22 @@ export default function IssueGroups() {
   // so this is enough to name the groups and count their findings.
   const seen = useRef(new Map());
 
-  // The repositories endpoint already computes every repository in scope (it
-  // has to, to sort by a computed number), so one page-sized call is the whole
-  // list — no separate repositories or projects request.
+  // The repositories endpoint computes every repository in scope (it has to,
+  // to sort by a computed number) and sends that list back as `scope` with
+  // every page of the table — so in the all-repositories view opening the
+  // page is one request, and the dropdown's counts follow every status
+  // change. Only the single-repository view, which has no table, asks for
+  // the list on its own (a one-row page: the list rides along whatever the
+  // page size).
+  useEffect(() => { setScopeRepos(null); }, [orgParam]);
   useEffect(() => {
-    setScopeRepos(null);
-    api.get("/issue-groups/repositories" + qs({ pageSize: 100, sort: "project", dir: "asc", organization: orgParam }))
-      .then((r) => setScopeRepos(r.rows || []))
-      .catch(() => setScopeRepos([]));
-  }, [orgParam]);
+    if (scope !== "one" || scopeRepos) return;
+    let alive = true;
+    api.get("/issue-groups/repositories" + qs({ pageSize: 1, organization: orgParam }))
+      .then((r) => { if (alive) setScopeRepos(r.scope || []); })
+      .catch(() => { if (alive) setScopeRepos([]); });
+    return () => { alive = false; };
+  }, [scope, scopeRepos, orgParam]);
   // A repository chosen in another organisation means nothing here.
   useEffect(() => {
     if (!scopeRepos || !repository) return;
@@ -632,6 +639,7 @@ export default function IssueGroups() {
         organization: orgParam,
       }));
       setMeta({ totals: r.totals, facets: r.facets, error: "" });
+      if (Array.isArray(r.scope)) setScopeRepos(r.scope);
       return r;
     } catch (e) {
       setMeta({ error: e.message });

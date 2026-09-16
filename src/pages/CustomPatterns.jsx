@@ -37,7 +37,7 @@ function inferRegex(s) {
 
 // Suggested categories (free-form — type your own too).
 const CATEGORIES = [
-  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "connectors", "security", "qa-checklist", "navigation", "common-feature",
+  "auth", "injection", "passwords", "api", "cloud", "ai", "uploads", "headers", "config", "connectors", "security", "qa-checklist", "navigation", "common-feature",
   "functional", "performance", "accessibility", "seo", "uiux", "domains",
   "urls", "env", "secrets", "credentials", "pii", "links", "network", "contact",
 ];
@@ -51,6 +51,7 @@ const CAT_LABELS = {
   auth: "Authentication", injection: "Injection", passwords: "Passwords",
   api: "API & web", cloud: "Cloud", ai: "AI / LLM", secrets: "Secrets",
   connectors: "Connectors", "qa-checklist": "QA Checklist", navigation: "Navigation Naming", "common-feature": "Common Feature",
+  headers: "Security Headers", config: "Configuration",
 };
 const catLabel = (id) => CAT_LABELS[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : id);
 

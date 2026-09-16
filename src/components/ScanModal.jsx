@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { Modal, Spinner } from "./ui.jsx";
 import { Icon } from "./icons.jsx";
-import CategoryPicker from "./CategoryPicker.jsx";
+import CategoryPicker, { isNoneSelected } from "./CategoryPicker.jsx";
 
 const STEPS = [
   { key: "clone", label: "Clone", sub: "fetch repo" },
@@ -80,6 +80,7 @@ export default function ScanModal({ open, onClose, repo, onDone, initialScanType
   }, [stage, scanId]);
 
   const start = async () => {
+    if (isNoneSelected(categories)) return; // the button is disabled; belt and braces
     setStarting(true); setError("");
     try {
       const scan = await api.post("/scans/run", { repositoryId: repo._id, scanType, categories });
@@ -92,7 +93,8 @@ export default function ScanModal({ open, onClose, repo, onDone, initialScanType
   const pct = stage === "complete" ? 100 : Math.max(0, Math.min(100, Math.round(prog.progress || 0)));
   const dur = result ? (result.durationMs / 1000).toFixed(1) : elapsed.toFixed(1);
   const highRisk = (result?.findings || []).filter((f) => f.severity === "danger").length;
-  const selCount = categories.length === 0 ? catTotal : categories.length; // [] = all
+  const noneSelected = isNoneSelected(categories);
+  const selCount = noneSelected ? 0 : categories.length === 0 ? catTotal : categories.length; // [] = all · null = none
   const sc = prog.severityCounts || {};
   const sevDanger = sc.danger || 0, sevWarn = sc.warn || 0, sevInfo = sc.info || 0;
 
@@ -126,8 +128,9 @@ export default function ScanModal({ open, onClose, repo, onDone, initialScanType
       </>
     ) : (
       <>
+        {noneSelected && <span className="text-xs text-warn mr-auto">Select at least one category to start the scan.</span>}
         <button className="btn-ghost" onClick={onClose}>Close</button>
-        <button className="btn-primary" onClick={start} disabled={starting}>
+        <button className="btn-primary" onClick={start} disabled={starting || noneSelected}>
           {starting ? <Spinner /> : <><Icon name="play" className="w-4 h-4" /> Start Scan</>}
         </button>
       </>

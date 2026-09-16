@@ -16,9 +16,15 @@ const FEATURE_CAT = "common-feature";
 
 /**
  * Pattern category selector.
- * value: array of selected category ids (empty array = "all").
- * onChange(nextArray)
+ * value: array of selected category ids (empty array = "all"), or `null` for
+ *        "nothing selected" — the state "Unselect all" leads to. `null` is a
+ *        UI-only value: an owner must disable its Save / Start while it holds
+ *        it (see `isNoneSelected`) and never send it, because downstream an
+ *        empty list means every category.
+ * onChange(nextValue)
  */
+export const isNoneSelected = (value) => value === null;
+
 export default function CategoryPicker({ value = [], onChange }) {
   const [catalog, setCatalog] = useState(null);
 
@@ -28,7 +34,8 @@ export default function CategoryPicker({ value = [], onChange }) {
 
   if (!catalog) return <p className="text-muted text-sm">Loading patterns…</p>;
 
-  const allSelected = value.length === 0;
+  const none = value === null;
+  const allSelected = !none && value.length === 0;
   const allIds = catalog.categories.map((c) => c.id);
 
   // An empty array is a SENTINEL meaning "every category" — that is the contract
@@ -37,24 +44,20 @@ export default function CategoryPicker({ value = [], onChange }) {
   // building a Set straight from `[]` made the first click turn "all selected"
   // into "only the one you clicked".
   const toggle = (id) => {
-    const set = new Set(allSelected ? allIds : value);
-    if (set.has(id)) {
-      // Hold the last one. "None" cannot be expressed — an empty array means
-      // "all" downstream — so removing it would wrap straight back to
-      // everything selected, which reads as the switch doing nothing.
-      if (set.size === 1) return;
-      set.delete(id);
-    } else {
-      set.add(id);
-    }
-    // Collapse back to the sentinel once everything is selected again, so the
-    // header keeps reading "Scanning ALL pattern categories".
-    onChange(set.size === allIds.length ? [] : [...set]);
+    const set = new Set(none ? [] : allSelected ? allIds : value);
+    if (set.has(id)) set.delete(id);
+    else set.add(id);
+    // Unticking the last tile leads to "nothing selected" (null), the same
+    // state as Unselect all; it used to be refused because an empty array
+    // would have meant "all". Collapse back to the sentinel once everything
+    // is selected again, so the header keeps reading "Scanning ALL pattern
+    // categories".
+    onChange(set.size === 0 ? null : set.size === allIds.length ? [] : [...set]);
   };
   const patternsIn = (catId) => catalog.patterns.filter((p) => p.category === catId);
 
   const tile = (cat) => {
-    const active = allSelected || value.includes(cat.id);
+    const active = allSelected || (!none && value.includes(cat.id));
     const pats = patternsIn(cat.id);
     return (
       <button
@@ -90,14 +93,32 @@ export default function CategoryPicker({ value = [], onChange }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs text-dim">
-          {allSelected ? "Scanning ALL pattern categories" : `${value.length} categor${value.length === 1 ? "y" : "ies"} selected`}
-          <span className="text-muted"> · {catalog.categories.length} categories · {catalog.patterns.length} patterns</span>
-        </p>
-        <button type="button" className="text-xs text-brand hover:underline" onClick={() => onChange([])}>
-          Select all
-        </button>
+        {none ? (
+          <p className="text-xs font-semibold text-warn">No categories selected</p>
+        ) : (
+          <p className="text-xs text-dim">
+            {allSelected ? "Scanning ALL pattern categories" : `${value.length} categor${value.length === 1 ? "y" : "ies"} selected`}
+            <span className="text-muted"> · {catalog.categories.length} categories · {catalog.patterns.length} patterns</span>
+          </p>
+        )}
+        {/* Each link is disabled when it would change nothing. */}
+        <span className="flex items-center gap-2 text-xs">
+          <button type="button" className="text-brand hover:underline disabled:text-muted disabled:no-underline disabled:cursor-default"
+            onClick={() => onChange([])} disabled={allSelected}>
+            Select all
+          </button>
+          <span className="text-line2" aria-hidden="true">·</span>
+          <button type="button" className="text-brand hover:underline disabled:text-muted disabled:no-underline disabled:cursor-default"
+            onClick={() => onChange(null)} disabled={none}>
+            Unselect all
+          </button>
+        </span>
       </div>
+      {none && (
+        <p className="mb-3 rounded-lg border border-dashed border-warn/50 bg-warn/10 px-3.5 py-2.5 text-xs text-dim">
+          <b className="text-warn font-semibold">No categories selected.</b> Tick at least one category, or use Select all for a complete scan.
+        </p>
+      )}
 
       {/* Feature checks first, in their own section. Only rendered when the
           category exists, so an installation without it looks exactly as before. */}

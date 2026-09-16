@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { api } from "../api.js";
 import { Modal, Field, Select, Segmented, Spinner, ErrorText, validateRequired, inputCls } from "./ui.jsx";
 import { Icon } from "./icons.jsx";
-import CategoryPicker from "./CategoryPicker.jsx";
+import CategoryPicker, { isNoneSelected } from "./CategoryPicker.jsx";
 
 // Mirrors the backend isRepoUrl() check (utils/validate.js): https(s), ssh:// or git@host:path.
 const isRepoUrl = (v) => {
@@ -66,7 +66,8 @@ export default function RepositoryFormModal({ open, onClose, onSaved, projects =
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
 
-  const valid = form.name && form.url && (lockedProject || form.project) && (!isPrivate || form.accessToken || editing);
+  const valid = form.name && form.url && (lockedProject || form.project) && (!isPrivate || form.accessToken || editing)
+    && !isNoneSelected(form.scanCategories); // "Unselect all" in the picker: pick at least one category
 
   return (
     <Modal
