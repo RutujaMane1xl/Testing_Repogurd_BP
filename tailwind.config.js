@@ -23,6 +23,8 @@ export default {
       },
       fontFamily: {
         sans: ["Inter", "ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"],
+        // Display face for the Reports page (headings and figures); falls back to the body face.
+        display: ["Manrope", "Inter", "ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"],
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
       },
       boxShadow: {

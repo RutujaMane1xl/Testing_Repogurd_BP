@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, qs } from "../api.js";
 import { useAuth } from "../auth.jsx";
@@ -13,15 +13,20 @@ const KPIS = [
   { key: "projects", label: "Projects", icon: "projects", fg: "var(--brand)", bg: "rgba(109,74,255,.12)", tone: "up" },
   { key: "repositories", label: "Repositories", icon: "repo", fg: "var(--sky)", bg: "rgba(14,165,233,.12)", tone: "up" },
   { key: "scansThisMonth", label: "Scans this month", icon: "scan", fg: "var(--ok)", bg: "rgba(22,163,74,.12)", tone: "up" },
-  { key: "openBugs", label: "Open bugs", icon: "bug", fg: "var(--high)", bg: "rgba(249,115,22,.12)", tone: "warn" },
-  { key: "criticalBugs", label: "Critical bugs", icon: "alert", fg: "var(--crit)", bg: "rgba(225,29,72,.12)", tone: "crit" },
+  { key: "openBugs", label: "Open findings", icon: "bug", fg: "var(--high)", bg: "rgba(249,115,22,.12)", tone: "warn" },
+  { key: "criticalBugs", label: "Critical open", icon: "alert", fg: "var(--crit)", bg: "rgba(225,29,72,.12)", tone: "crit" },
 ];
+// Open findings by severity level — the chips' levels, in their colours.
 const SEV = [
-  { key: "critical", label: "Critical", color: "var(--crit)" },
-  { key: "high", label: "High", color: "var(--high)" },
-  { key: "medium", label: "Medium", color: "var(--med)" },
-  { key: "low", label: "Low", color: "var(--low)" },
-  { key: "info", label: "Info", color: "var(--info)" },
+  { key: "critical", label: "Critical", color: "var(--crit)", weight: 4 },
+  { key: "risk", label: "Security Risk", color: "var(--high)", weight: 3 },
+  { key: "major", label: "Major", color: "var(--med)", weight: 2 },
+  { key: "minor", label: "Minor", color: "var(--low)", weight: 1 },
+];
+// The trend window: Today (default) and Recently are hourly, the rest daily.
+const RANGES = [
+  { key: "today", label: "Today" }, { key: "recent", label: "Recently" },
+  { key: "7", label: "7 days" }, { key: "30", label: "30 days" }, { key: "90", label: "90 days" },
 ];
 const ST = {
   completed: { cls: "ok", icon: "check" }, running: { cls: "run", icon: "refresh", spin: true },
@@ -66,6 +71,11 @@ html[data-theme="dark"] .dpx{--surface:#12141c;--surface2:#171a24;--line:#212532
 .dpx .seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:var(--shadow)}
 .dpx .seg button{border:0;background:transparent;color:var(--dim);font:600 12.5px/1 inherit;padding:7px 13px;border-radius:8px;cursor:pointer;transition:.18s}
 .dpx .seg button.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}
+.dpx .live{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);font-size:12.5px;font-weight:700;color:var(--dim);white-space:nowrap}
+.dpx .live i{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(22,163,74,.14)}.dpx .live i.busy{background:var(--high);box-shadow:0 0 0 4px rgba(249,115,22,.16)}
+.dpx .live .t{font-variant-numeric:tabular-nums}.dpx .live .lbar{width:44px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.dpx .live .lbar i{display:block;height:100%;width:0;border-radius:0;box-shadow:none;background:var(--brand);animation:dpxBar 15s linear forwards}
+@keyframes dpxBar{from{width:0}to{width:100%}}
+.dpx .dpx-cu.chg{animation:dpxPop .7s ease}@keyframes dpxPop{0%{opacity:.3}100%{opacity:1}}
 .dpx .hero{position:relative;overflow:hidden;border-radius:var(--rad);padding:26px 30px;margin-bottom:18px;color:#fff;background:linear-gradient(120deg,#5b34e8 0%,#7c3aed 42%,#0ea5e9 100%);box-shadow:var(--shadow-lg);display:grid;grid-template-columns:1.4fr auto;gap:24px;align-items:center}
 @media(max-width:760px){.dpx .hero{grid-template-columns:1fr}}
 .dpx .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.13) 50%,transparent 80%);background-size:200% 100%;animation:dpxShim 6s linear infinite;pointer-events:none}
@@ -136,26 +146,78 @@ html[data-theme="dark"] .dpx{--surface:#12141c;--surface2:#171a24;--line:#212532
 @media(prefers-reduced-motion:reduce){.dpx .rv{animation:none;opacity:1}.dpx .gauge .fg,.dpx .donut .seg,.dpx .repo .track i{transition:none}.dpx .area .fg{animation:none;stroke-dashoffset:0}.dpx .hero::after,.dpx .orb,.dpx .kpi{animation:none}.dpx .kpi:hover{transform:none}}
 `;
 
+const LIVE_MS = 15000; // the whole page re-syncs at the strip's rhythm while the tab is visible
+const EMPTY = { stats: {}, recentScans: [], bugsBySeverity: {}, topRepos: [], findingsTrend: [], sparks: {}, deltas: {} };
+
 export default function Dashboard() {
   const { user } = useAuth();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [data, setData] = useState(null);
-  const [days, setDays] = useState(30);
+  const [range, setRange] = useState("today");
+  // ONE scope control, as on Similar Bugs Groups: "" = every repository,
+  // "p:<id>" = one project's repositories, "r:<id>" = one repository.
+  const [scopeValue, setScopeValue] = useState("");
+  const project = scopeValue.startsWith("p:") ? scopeValue.slice(2) : "";
+  const repository = scopeValue.startsWith("r:") ? scopeValue.slice(2) : "";
+  const [projects, setProjects] = useState([]);
+  const [repos, setRepos] = useState([]);
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const navigate = useNavigate();
   const rootRef = useRef(null);
+  const reqId = useRef(0);
+  const quietRef = useRef(false); // the render after a quiet sync: no entry animation, numbers tick in place
 
+  // Projects and repositories for the scope dropdown — the server returns only
+  // the ones the caller may see. A scope chosen in another organisation means
+  // nothing, so the pick resets with the organisation.
+  const prevOrg = useRef(orgParam);
   useEffect(() => {
-    setData(null);
-    api.get("/dashboard" + qs({ organization: orgParam, days }))
-      .then(setData)
-      .catch(() => setData({ stats: {}, recentScans: [], bugsBySeverity: {}, topRepos: [], findingsTrend: [], sparks: {}, deltas: {} }));
-  }, [orgParam, days]);
+    if (prevOrg.current !== orgParam) { prevOrg.current = orgParam; setScopeValue(""); }
+    api.get("/projects" + qs({ organization: orgParam })).then((r) => setProjects(r?.rows || r || [])).catch(() => setProjects([]));
+    api.get("/repositories" + qs({ organization: orgParam })).then((r) => setRepos(r?.rows || r || [])).catch(() => setRepos([]));
+  }, [orgParam]);
+  // The grouped picker: every project as a heading with "All of <project>"
+  // first and its repositories beneath; repositories without a project under
+  // "Unassigned"; the reset pinned on top.
+  const scopeOptions = [
+    { value: "", label: "All projects & repositories" },
+    ...projects.map((p) => ({ value: `p:${p._id}`, label: `All of ${p.name}`, group: p.name, first: true })),
+    ...repos.map((r) => ({ value: `r:${r._id}`, label: r.name, group: r.project?.name || "Unassigned" })),
+  ];
+  const scopeRepo = repository ? repos.find((r) => r._id === repository) : null;
+  const projectName = project ? projects.find((p) => p._id === project)?.name || "" : scopeRepo?.project?.name || "";
+  const scopeLabel = scopeRepo?.name || projectName; // what the captions name
+  const reportsProject = project || scopeRepo?.project?._id || ""; // Reports has no single-repository view
+
+  // Live figures. A change of scope shows the spinner; a sync (timer, tab
+  // focus) is quiet, and a late response from an older scope is dropped.
+  const load = useCallback(async (quiet = false) => {
+    const id = ++reqId.current;
+    if (!quiet) setData(null); else setRefreshing(true);
+    try {
+      const d = await api.get("/dashboard" + qs({ organization: orgParam, range: /^\d+$/.test(range) ? undefined : range, days: /^\d+$/.test(range) ? range : undefined, project: project || undefined, repository: repository || undefined }));
+      if (id !== reqId.current) return;
+      quietRef.current = quiet;
+      setData(d); setUpdatedAt(new Date());
+    } catch {
+      if (id === reqId.current && !quiet) { quietRef.current = false; setData(EMPTY); }
+    } finally { if (id === reqId.current) setRefreshing(false); }
+  }, [orgParam, range, project, repository]);
+  useEffect(() => { load(false); }, [load]);
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === "visible") load(true); };
+    const t = setInterval(tick, LIVE_MS);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
+  }, [load]);
 
   const stats = data?.stats || {};
   const sev = data?.bugsBySeverity || {};
   const open = stats.openBugs || 0;
   const crit = stats.criticalBugs || 0;
-  const risk = open ? Math.round((((sev.critical || 0) * 4 + (sev.high || 0) * 3 + (sev.medium || 0) * 2 + (sev.low || 0) * 1) / open / 4) * 100) : 0;
+  const risk = open ? Math.round((SEV.reduce((a, s) => a + (sev[s.key] || 0) * s.weight, 0) / open / 4) * 100) : 0;
   const sevTotal = SEV.reduce((a, s) => a + (sev[s.key] || 0), 0);
   const topRepos = data?.topRepos || [];
   const maxRepo = Math.max(1, ...topRepos.map((r) => r.count || 0));
@@ -164,26 +226,36 @@ export default function Dashboard() {
   const recent = data?.recentScans || [];
   const GAUGE_C = 2 * Math.PI * 56; // gauge circumference (r=56)
 
-  // axis labels across the trend window
+  // axis labels across the trend window (hours for Today / Recently, days otherwise)
   const axis = (() => {
     const out = []; const n = 5;
+    const w = data?.trend;
+    const from = w ? new Date(w.from).getTime() : Date.now(), to = w ? new Date(w.to).getTime() : Date.now();
     for (let i = 0; i < n; i++) {
-      const d = new Date(); d.setDate(d.getDate() - Math.round((days - 1) * (1 - i / (n - 1))));
-      out.push(i === n - 1 ? "Today" : d.toLocaleDateString([], { day: "numeric", month: "short" }));
+      const d = new Date(from + ((to - from) * i) / (n - 1));
+      if (w?.unit === "hour") out.push(i === n - 1 ? "Now" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: w.timezone }));
+      else out.push(i === n - 1 ? "Today" : d.toLocaleDateString([], { day: "numeric", month: "short", timeZone: w?.timezone }));
     }
     return out;
   })();
 
-  // animations once data renders
+  // animations once data renders — and, after a quiet sync, a changed number
+  // ticks from the value on screen to the new one (with a brief pulse) instead
+  // of counting up from zero again; rings and bars move straight to their new
+  // values.
   useEffect(() => {
     if (!data || !rootRef.current) return;
     const root = rootRef.current;
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const sync = quietRef.current;
     root.querySelectorAll(".dpx-cu").forEach((el) => {
       const to = +el.dataset.to || 0;
-      if (reduce || !to) { el.textContent = to.toLocaleString(); return; }
-      const dur = 1100, start = performance.now();
-      const tick = (now) => { const p = Math.min(1, (now - start) / dur); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString(); if (p < 1) requestAnimationFrame(tick); };
+      const from = sync ? Number(String(el.textContent).replace(/[^0-9.-]/g, "")) || 0 : 0;
+      if (from === to && sync) return;
+      if (sync) { el.classList.remove("chg"); void el.offsetWidth; el.classList.add("chg"); }
+      if (reduce || (!to && !from)) { el.textContent = to.toLocaleString(); return; }
+      const dur = sync ? 600 : 1100, start = performance.now();
+      const tick = (now) => { const p = Math.min(1, (now - start) / dur); el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3))).toLocaleString(); if (p < 1) requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     });
     const run = () => {
@@ -193,11 +265,11 @@ export default function Dashboard() {
       root.querySelectorAll(".donut .seg").forEach((s, i) => {
         const len = sevTotal ? ((sev[SEV[i].key] || 0) / sevTotal) * 100 : 0;
         const o = off; off += len;
-        setTimeout(() => { s.setAttribute("stroke-dasharray", `${len} ${100 - len}`); s.setAttribute("stroke-dashoffset", -o); }, reduce ? 0 : 300 + i * 110);
+        setTimeout(() => { s.setAttribute("stroke-dasharray", `${len} ${100 - len}`); s.setAttribute("stroke-dashoffset", -o); }, reduce || sync ? 0 : 300 + i * 110);
       });
-      root.querySelectorAll(".repo .track i").forEach((b, i) => setTimeout(() => { b.style.width = b.dataset.w + "%"; }, reduce ? 0 : 400 + i * 110));
+      root.querySelectorAll(".repo .track i").forEach((b, i) => setTimeout(() => { b.style.width = b.dataset.w + "%"; }, reduce || sync ? 0 : 400 + i * 110));
     };
-    const id = requestAnimationFrame(() => setTimeout(run, 80));
+    const id = requestAnimationFrame(() => setTimeout(run, sync ? 0 : 80));
     return () => cancelAnimationFrame(id);
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -213,26 +285,32 @@ export default function Dashboard() {
       <div className="top">
         <div className="rv" style={{ animationDelay: ".02s" }}>
           <h1 className="h1">{greet()}, {firstName} 👋</h1>
-          <p className="sub">{isSuper && org === "all" ? "Security posture across all organizations" : scopeName ? `${scopeName} · security overview` : "Your security overview"} · {new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+          <p className="sub">{scopeRepo ? `${scopeRepo.name} · ${projectName || "Unassigned"} · security overview` : projectName ? `${projectName} · security overview` : isSuper && org === "all" ? "Security posture across all organizations" : scopeName ? `${scopeName} · security overview` : "Your security overview"} · {new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
         </div>
-        <div className="tools rv" style={{ animationDelay: ".05s", position: "relative", zIndex: 50 }}>
+        <div className="tools rv" style={{ animationDelay: ".05s", position: "relative", zIndex: 50, flexWrap: "wrap" }}>
           {isSuper && <FilterSelect icon="globe" value={org} onChange={setOrg} options={orgFilterOptions(organizations)} />}
+          {/* every section below follows the scope: strip, hero, cards, charts, lists */}
+          <FilterSelect icon="projects" value={scopeValue} onChange={setScopeValue} options={scopeOptions} width="w-72" />
           <div className="seg">
-            {[7, 30, 90].map((d) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d)}>{d} days</button>)}
+            {RANGES.map((r) => <button key={r.key} className={range === r.key ? "on" : ""} onClick={() => setRange(r.key)}>{r.label}</button>)}
           </div>
+          <span className="live" title="Every number on this page re-syncs every 15 seconds while the tab is open, and when you return to it.">
+            <i className={refreshing ? "busy" : ""} />Live{updatedAt ? <> · updated <span className="t">{updatedAt.toLocaleTimeString()}</span></> : null}
+            {updatedAt && <span className="lbar"><i key={updatedAt.getTime()} /></span>}
+          </span>
         </div>
       </div>
 
-      {/* LIVE ticker — org-scoped, auto-scrolling, polled every 15s */}
-      <LiveTicker orgParam={orgParam} />
+      {/* LIVE ticker — org- and project-scoped, auto-scrolling, polled every 15s */}
+      <LiveTicker orgParam={orgParam} project={project} repository={repository} />
 
       {/* HERO */}
       <div className="hero rv" style={{ animationDelay: ".08s" }}>
         <span className="orb a" /><span className="orb b" />
         <div className="l">
-          <span className="badge"><span className="dot" /> Live monitoring</span>
+          <span className="badge"><span className="dot" /> Live monitoring{scopeLabel ? ` · ${scopeLabel}` : ""}</span>
           <h2>{crit > 0 ? `${crit} critical finding${crit === 1 ? "" : "s"} need attention` : open > 0 ? "Security posture is healthy" : "All clear — no open findings"}</h2>
-          <p>{open.toLocaleString()} open findings across {stats.repositories ?? 0} repositories{crit > 0 ? " — review the critical issues below." : " — keep your scans scheduled to stay protected."}</p>
+          <p>{open.toLocaleString()} open findings {scopeRepo ? `in ${scopeRepo.name}` : `across ${stats.repositories ?? 0} repositories`}{crit > 0 ? " — review the critical issues below." : " — keep your scans scheduled to stay protected."}</p>
           <div className="hmini">
             <div><div className="n"><span className="dpx-cu" data-to={open}>0</span></div><div className="k">Open findings</div></div>
             <div><div className="n"><span className="dpx-cu" data-to={stats.repositories ?? 0}>0</span></div><div className="k">Repositories</div></div>
@@ -272,7 +350,7 @@ export default function Dashboard() {
         <div className="stack">
           {/* findings area */}
           <div className="card rv" style={{ animationDelay: ".12s" }}>
-            <div className="ch"><div><h3>Findings over time</h3><p>New findings detected · last {days} days</p></div><span className="pill" onClick={() => navigate("/reports")}>Reports →</span></div>
+            <div className="ch"><div><h3>Findings over time</h3><p>New findings detected · {data.trend?.label || "today"}{scopeLabel ? ` · ${scopeLabel}` : ""}</p></div><span className="pill" onClick={() => navigate("/reports" + qs({ project: reportsProject || undefined }))}>Reports →</span></div>
             <div className="cb">
               <svg className="area" viewBox="0 0 700 200" preserveAspectRatio="none">
                 <defs><linearGradient id="dpxAg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--brand)" stopOpacity=".28" /><stop offset="1" stopColor="var(--brand)" stopOpacity="0" /></linearGradient></defs>
@@ -310,7 +388,7 @@ export default function Dashboard() {
         <div className="stack">
           {/* donut */}
           <div className="card rv" style={{ animationDelay: ".2s" }}>
-            <div className="ch"><div><h3>Bugs by severity</h3><p>{open.toLocaleString()} open findings</p></div></div>
+            <div className="ch"><div><h3>Open findings by severity</h3><p>{open.toLocaleString()} open findings{scopeLabel ? ` · ${scopeLabel}` : ""}</p></div></div>
             <div className="cb">
               <div className="donut">
                 <div className="dctr">

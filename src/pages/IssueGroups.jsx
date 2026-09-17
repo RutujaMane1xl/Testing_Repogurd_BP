@@ -503,8 +503,10 @@ export default function IssueGroups() {
   // ONE scope control, as on Bug History: "" = every repository, "p:<id>" =
   // one project's repositories, "r:<id>" = one repository's groups. Scan
   // Detail links here with ?repository=&scan= so the page opens on the scan
-  // the user was reading; from the sidebar it opens on every repository.
-  const [scopeValue, setScopeValue] = useState(search.get("repository") ? `r:${search.get("repository")}` : "");
+  // the user was reading; Reports links with ?project= (and a tile's
+  // ?status= / ?level=) so a project's report opens on that project's
+  // repositories only; from the sidebar it opens on every repository.
+  const [scopeValue, setScopeValue] = useState(search.get("repository") ? `r:${search.get("repository")}` : search.get("project") ? `p:${search.get("project")}` : "");
   const scope = scopeValue.startsWith("r:") ? "one" : "all";
   const repository = scope === "one" ? scopeValue.slice(2) : "";
   const project = scopeValue.startsWith("p:") ? scopeValue.slice(2) : "";
@@ -524,8 +526,9 @@ export default function IssueGroups() {
   const [projectOrder, setProjectOrder] = useState({ key: "lastScan", dir: "desc" }); // the project headings
   const [repoOrder, setRepoOrder] = useState({ key: "lastScan", dir: "desc" }); // inside each project
   const [groupSort, setGroupSort] = useState({ key: "level", dir: "desc" }); // set by the groups tables' headers
-  const [levelFilter, setLevelFilter] = useState(null);
-  const [statusFilter, setStatusFilter] = useState(null);
+  // The chips, pre-set from the URL when Reports linked here from a tile.
+  const [levelFilter, setLevelFilter] = useState(Object.keys(LEVEL).includes(search.get("level")) ? search.get("level") : null);
+  const [statusFilter, setStatusFilter] = useState(STATUS_CHIPS.some((s) => s.key === search.get("status")) ? search.get("status") : null);
   const [featureFilter, setFeatureFilter] = useState(false);
   const [version, setVersion] = useState(0); // bump → refetch the current page in place
   const [meta, setMeta] = useState({}); // scan / stats / facets / totals from the last list response
@@ -550,10 +553,12 @@ export default function IssueGroups() {
       .catch(() => { if (alive) setScopeRepos([]); });
     return () => { alive = false; };
   }, [scope, scopeRepos, orgParam]);
-  // A repository chosen in another organisation means nothing here.
+  // A repository or project chosen in another organisation means nothing
+  // here (nor does a project with no repositories): back to every repository.
   useEffect(() => {
-    if (!scopeRepos || !repository) return;
-    if (!scopeRepos.some((r) => String(r._id) === repository)) { setScopeValue(""); setScanId(""); setMeta({}); }
+    if (!scopeRepos || (!repository && !project)) return;
+    const known = repository ? scopeRepos.some((r) => String(r._id) === repository) : scopeRepos.some((r) => String(r.project?._id) === project);
+    if (!known) { setScopeValue(""); setScanId(""); setMeta({}); }
   }, [scopeRepos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickScope = (v) => { setScopeValue(v); setScanId(""); setLevelFilter(null); setStatusFilter(null); setFeatureFilter(false); setMeta({}); };

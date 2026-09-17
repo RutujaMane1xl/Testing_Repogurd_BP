@@ -15,10 +15,11 @@ const GUIDES = {
   "/": {
     icon: "dashboard", title: "How the dashboard works",
     bullets: [
-      { b: "Overview cards", t: "key counts for your workspace, with 30-day change indicators." },
-      { b: "Findings & severity", t: "charts summarizing open issues and their risk levels." },
+      { b: "Scope dropdown", t: "beside the organisation filter — every project, with \"All of <project>\" and each of its repositories beneath. Every number, chart and list on the page follows the project or the single repository you pick; \"All projects & repositories\" is the default." },
+      { b: "Overview cards", t: "key counts for your workspace. Open and critical findings are the same figures as the scan chips and Reports — each repository's latest scan, with what was resolved or skipped on Similar Bugs Groups already taken out." },
+      { b: "Findings & severity", t: "the trend of findings raised over the window — Today (default), Recently (last 24 hours), 7, 30 or 90 days — and open findings by severity level." },
       { b: "Recent activity", t: "your latest scans and most-active repositories at a glance." },
-      { t: "Numbers refresh automatically as new scans complete." },
+      { t: "Every number re-syncs every 15 seconds while the tab is open (and when you return to it) — the Live pill in the header shows the last sync." },
     ],
     super: {
       title: "How the platform dashboard works",
@@ -166,9 +167,11 @@ const GUIDES = {
   "/reports": {
     icon: "reports", title: "How Reports work",
     bullets: [
-      { b: "Read the posture", t: "KPIs, severity mix, top finding types and repo health.", perm: "view:reports" },
-      { b: "Export", t: "download as PDF, Excel or CSV from the Export menu.", perm: "view:reports" },
-      { t: "Use the organization filter (super admin) to focus the data." },
+      { t: "The same figures as the chips on Scan Detail and Similar Bugs Groups, summed over each repository's latest scan, and refreshed every minute while the page is open." },
+      { b: "Two rows", t: "status (All findings, Open, Resolved, Ignored, Skipped, Implemented) and severity (Critical, Security Risk, Major, Minor, Common Features); the small arrow is the change against the end of the period before. A tile opens Similar Bugs Groups on the same project, with that status or severity chip selected.", perm: "view:reports" },
+      { b: "Narrow the view", t: "pick a project and a period; the chart shows open findings per day against the period before.", perm: "view:reports" },
+      { b: "Export or email", t: "PDF, Excel or CSV from Export; Email report sits beside the project dropdown — tick \"send a copy to me\" and/or list other addresses, comma-separated. Schedules sit under the ⋯ button. All carry the same project and period.", perm: "view:reports" },
+      { t: "Each repository row opens that repository on Similar Bugs Groups, where its findings can be resolved, ignored or reopened in groups." },
     ],
   },
   "/organization": {

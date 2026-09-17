@@ -11,7 +11,10 @@ import { Icon } from "./icons.jsx";
  * RepoSelect uses for the Run Scan picker. Options WITHOUT a group (e.g. the
  * "All repositories" reset) stay pinned above the headings and are never
  * filtered out, so the filter can always be cleared while searching.
- * Filters whose options carry no group render exactly as they did before.
+ * An option with `first: true` (e.g. "All of <project>") sorts first in its
+ * group, is left out of the heading's count, and shows without the
+ * " · group" suffix on the button. Filters whose options carry no group
+ * render exactly as they did before.
  */
 export default function FilterSelect({ value, onChange, options, icon, width }) {
   const [open, setOpen] = useState(false);
@@ -43,7 +46,7 @@ export default function FilterSelect({ value, onChange, options, icon, width }) 
     }
     const arr = [...map.entries()].map(([name, items]) => ({
       name,
-      items: items.sort((a, b) => String(a.label).localeCompare(String(b.label))),
+      items: items.sort((a, b) => (b.first ? 1 : 0) - (a.first ? 1 : 0) || String(a.label).localeCompare(String(b.label))),
     }));
     arr.sort((a, b) => (a.name === "Unassigned" ? 1 : b.name === "Unassigned" ? -1 : a.name.localeCompare(b.name)));
     return { pinned: top, groups: arr };
@@ -64,7 +67,7 @@ export default function FilterSelect({ value, onChange, options, icon, width }) 
         {icon && <Icon name={icon} className="w-4 h-4 text-muted" />}
         <span className={`truncate ${grouped ? "max-w-[200px]" : "max-w-[140px]"}`}>
           {current?.label}
-          {grouped && current?.group && <span className="text-muted"> · {current.group}</span>}
+          {grouped && current?.group && !current.first && <span className="text-muted"> · {current.group}</span>}
         </span>
         <Icon name="chevronDown" className="w-3.5 h-3.5 opacity-50" />
       </button>
@@ -87,7 +90,7 @@ export default function FilterSelect({ value, onChange, options, icon, width }) 
               <p className="flex items-center gap-1.5 px-2.5 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
                 <Icon name="folderOpen" className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{g.name}</span>
-                <span className="ml-auto font-normal normal-case tracking-normal tabular-nums">{g.items.length}</span>
+                <span className="ml-auto font-normal normal-case tracking-normal tabular-nums">{g.items.filter((o) => !o.first).length}</span>
               </p>
               {g.items.map((o) => option(o, true))}
             </div>

@@ -11,7 +11,7 @@ const buildItems = (d) => [
   { icon: "scan", label: "Total scans", value: (d.totalScans ?? 0).toLocaleString() },
   { icon: "check", label: "Success rate", value: `${d.successRate ?? 0}%`, tone: "ok" },
   { icon: "x", label: "Failed", value: (d.failed ?? 0).toLocaleString(), tone: "warn" },
-  { icon: "bug", label: "Open bugs", value: (d.openBugs ?? 0).toLocaleString() },
+  { icon: "bug", label: "Open findings", value: (d.openBugs ?? 0).toLocaleString() },
   { icon: "alert", label: "Critical open", value: (d.criticalOpen ?? 0).toLocaleString(), tone: "crit" },
   { icon: "repo", label: "Repositories", value: (d.repositories ?? 0).toLocaleString() },
   { icon: "refresh", label: "Active scans", value: (d.activeScans ?? 0).toLocaleString(), tone: "brand" },
@@ -36,17 +36,18 @@ const CSS = `
 `;
 
 // Auto-scrolling live-update ticker for the organization dashboard. Polls the
-// lightweight /dashboard/live counters (org-scoped) every 15s.
-export default function LiveTicker({ orgParam }) {
+// lightweight /dashboard/live counters (org-scoped, and narrowed to the
+// dashboard's selected project) every 15s.
+export default function LiveTicker({ orgParam, project = "", repository = "" }) {
   const [d, setD] = useState(null);
 
   useEffect(() => {
     let alive = true;
-    const load = () => api.get("/dashboard/live" + qs({ organization: orgParam })).then((r) => { if (alive) setD(r); }).catch(() => {});
+    const load = () => api.get("/dashboard/live" + qs({ organization: orgParam, project: project || undefined, repository: repository || undefined })).then((r) => { if (alive) setD(r); }).catch(() => {});
     load();
     const id = setInterval(load, 15000);
     return () => { alive = false; clearInterval(id); };
-  }, [orgParam]);
+  }, [orgParam, project, repository]);
 
   if (!d) return null;
   const items = buildItems(d);
