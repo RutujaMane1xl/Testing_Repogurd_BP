@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-import { api, qs } from "../api.js";
 import { Icon } from "./icons.jsx";
 import { relativeTime } from "../utils/relativeTime.js";
 
@@ -35,20 +33,12 @@ const CSS = `
 @media(prefers-reduced-motion:reduce){.lvtk-track{animation:none}}
 `;
 
-// Auto-scrolling live-update ticker for the organization dashboard. Polls the
+// Auto-scrolling live-update ticker for the organization dashboard. Shows the
 // lightweight /dashboard/live counters (org-scoped, and narrowed to the
-// dashboard's selected project) every 15s.
-export default function LiveTicker({ orgParam, project = "", repository = "" }) {
-  const [d, setD] = useState(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = () => api.get("/dashboard/live" + qs({ organization: orgParam, project: project || undefined, repository: repository || undefined })).then((r) => { if (alive) setD(r); }).catch(() => {});
-    load();
-    const id = setInterval(load, 15000);
-    return () => { alive = false; clearInterval(id); };
-  }, [orgParam, project, repository]);
-
+// dashboard's selected project or repository), which the dashboard requests
+// alongside its own data and re-syncs every 15s — one timer for the page.
+export default function LiveTicker({ data }) {
+  const d = data;
   if (!d) return null;
   const items = buildItems(d);
   const chips = (prefix) => items.map((it, i) => (

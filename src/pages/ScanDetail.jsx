@@ -56,19 +56,22 @@ export default function ScanDetail() {
 
   // Super admins read across all orgs (the scan may belong to any tenant), then
   // act within that scan's own organization for writes.
+  //
+  // The findings' statuses are asked for by scan id, at the same time as the
+  // scan: the server answers with the suppressions that match this scan's
+  // findings (a few KB) instead of the repository's whole list (266 KB on a
+  // live repository), which used to be requested only once the scan had
+  // arrived.
   useEffect(() => {
     api.get("/scans/" + id + qs({ organization: isSuper ? "all" : undefined })).then(setScan).catch((e) => setError(e.message));
+    api.get("/suppressions" + qs({ scan: id, organization: isSuper ? "all" : undefined }))
+      .then((list) => setSupMap(Object.fromEntries(list.map((s) => [s.fingerprint, s.status]))))
+      .catch(() => {});
   }, [id, isSuper]);
 
   const repoId = scan?.repository?._id;
   const scanOrg = scan?.organization?._id || scan?.organization; // owning org id
   const ownerOrg = isSuper ? scanOrg : undefined; // scope writes/reads to the scan's org
-  useEffect(() => {
-    if (!repoId) return;
-    api.get("/suppressions" + qs({ repository: repoId, organization: ownerOrg }))
-      .then((list) => setSupMap(Object.fromEntries(list.map((s) => [s.fingerprint, s.status]))))
-      .catch(() => {});
-  }, [repoId, ownerOrg]);
 
   // Set the status (suppress / un-suppress) for one or more findings.
   const setFindingStatus = async (findings, status, clear) => {

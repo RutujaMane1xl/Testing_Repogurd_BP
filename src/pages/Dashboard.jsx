@@ -153,6 +153,7 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [data, setData] = useState(null);
+  const [live, setLive] = useState(null); // the strip's counters, loaded with the page
   const [range, setRange] = useState("today");
   // ONE scope control, as on Similar Bugs Groups: "" = every repository,
   // "p:<id>" = one project's repositories, "r:<id>" = one repository.
@@ -192,9 +193,14 @@ export default function Dashboard() {
 
   // Live figures. A change of scope shows the spinner; a sync (timer, tab
   // focus) is quiet, and a late response from an older scope is dropped.
+  // The strip's counters (/dashboard/live) are requested at the same time as
+  // the page, not once the page has rendered — they used to start only after
+  // the page's own response (0.5–1.6 s later on live data).
   const load = useCallback(async (quiet = false) => {
     const id = ++reqId.current;
-    if (!quiet) setData(null); else setRefreshing(true);
+    if (!quiet) { setData(null); setLive(null); } else setRefreshing(true);
+    api.get("/dashboard/live" + qs({ organization: orgParam, project: project || undefined, repository: repository || undefined }))
+      .then((r) => { if (id === reqId.current) setLive(r); }).catch(() => {});
     try {
       const d = await api.get("/dashboard" + qs({ organization: orgParam, range: /^\d+$/.test(range) ? undefined : range, days: /^\d+$/.test(range) ? range : undefined, project: project || undefined, repository: repository || undefined }));
       if (id !== reqId.current) return;
@@ -301,8 +307,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* LIVE ticker — org- and project-scoped, auto-scrolling, polled every 15s */}
-      <LiveTicker orgParam={orgParam} project={project} repository={repository} />
+      {/* LIVE ticker — org- and project-scoped, auto-scrolling, synced with the page every 15s */}
+      <LiveTicker data={live} />
 
       {/* HERO */}
       <div className="hero rv" style={{ animationDelay: ".08s" }}>
