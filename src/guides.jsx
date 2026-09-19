@@ -297,6 +297,18 @@ const GUIDES = {
       { t: "IP addresses are masked on screen and appear in full only in the CSV export. Super admins are never blocked by a rule, and can create platform-wide rules that apply to every organization." },
     ],
   },
+  "/page-performance": {
+    icon: "activity", title: "How Page Performance works",
+    bullets: [
+      { t: "Every page a signed-in user opens is measured by the app itself and stored with that user's organization — nothing to install, and an organization's figures never include another's." },
+      { b: "Organization filter", t: "view all organizations or narrow to one; every tab follows it." },
+      { b: "Pages", t: "RepoGuard's own routes with loads, users, Avg, P50/P95/P99, TTFB, LCP and errors — click a row for the page view." },
+      { b: "Page view", t: "the timeline, where the time goes (database / API / network / render), the API calls and database commands behind the page, and the suspected causes." },
+      { b: "Incidents & alerts", t: "a page over its threshold for the configured minutes opens an incident and emails the page's developers and the System Admins; a recovery email follows." },
+      { b: "Thresholds & Settings", t: "global defaults, per-organization and per-page overrides, detection rules, cooldown, recipients." },
+      { t: "Raw loads are kept 30 days; daily history 13 months. Users are hashed per day and no query strings, form values or personal data are recorded." },
+    ],
+  },
   "/visitor-logs": {
     icon: "activity", title: "How Visitor Logs work",
     bullets: [
@@ -376,7 +388,9 @@ export function GuideProvider({ children }) {
 export const useGuides = () => useContext(GuideCtx);
 
 /* ---------------- The per-page guide banner ---------------- */
-export function HowItWorks() {
+// `action` (optional): { label, icon, onClick } — a button under the bullets,
+// e.g. the Page Performance guide's "How Page Performance measures things".
+export function HowItWorks({ action } = {}) {
   const loc = useLocation();
   const { user, can } = useAuth();
   const guides = useGuides();
@@ -424,6 +438,11 @@ export function HowItWorks() {
             <a href={g.pdf.href} download className="inline-flex items-center gap-2 mt-3 text-[12.5px] font-semibold text-brand border border-brand/30 rounded-lg px-3 py-1.5 hover:bg-brand/10">
               <Icon name="download" className="w-3.5 h-3.5" /> {g.pdf.label || "Download user guide (PDF)"}
             </a>
+          )}
+          {action && (
+            <button type="button" onClick={action.onClick} className="inline-flex items-center gap-2 mt-3 text-[12.5px] font-semibold text-brand border border-brand/30 rounded-lg px-3 py-1.5 hover:bg-brand/10">
+              <Icon name={action.icon || "info"} className="w-3.5 h-3.5" /> {action.label}
+            </button>
           )}
         </div>
       )}

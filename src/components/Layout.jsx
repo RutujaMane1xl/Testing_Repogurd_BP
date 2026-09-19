@@ -12,6 +12,7 @@ import ProductTour from "./ProductTour.jsx";
 import { TOUR_STEPS } from "../tour/tourSteps.js";
 import { GuideProvider } from "../guides.jsx";
 import { useVisitorTracker } from "../utils/visitorTracker.js";
+import { usePagePerfTracker } from "../utils/pagePerfTracker.js";
 import { api } from "../api.js";
 
 // Grouped, permission-aware navigation. A group renders only if the user can see
@@ -58,6 +59,7 @@ const NAV = [
   { group: "Platform", superOnly: true, items: [
     { to: "/platform", label: "All Organizations", icon: "globe" },
     { to: "/users", label: "System Users", icon: "users" },
+    { to: "/page-performance", label: "Page Performance", icon: "activity" },
     { to: "/maintenance", label: "Maintenance", icon: "pause" },
     { to: "/google-sso", label: "Google SSO", icon: "lock" },
     { to: "/data-platforms", label: "Data Platforms", icon: "globe" },
@@ -101,7 +103,7 @@ const CRUMB = {
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log", "/form-validation-audit": "Form Validation Audit", "/database-advisor": "Database Advisor",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/common-features": "Common Features", "/feature-status-api": "Webhook Settings", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/our-other-products": "Our Other Products", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
-  "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO", "/data-platforms": "Data Platforms",
+  "/page-performance": "Page Performance", "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO", "/data-platforms": "Data Platforms",
 };
 
 export default function Layout() {
@@ -133,6 +135,8 @@ export default function Layout() {
 
   // Record a page view on every authenticated navigation (fire-and-forget).
   useVisitorTracker();
+  // Measure how long every page takes to load (fire-and-forget, super-admin Page Performance module).
+  usePagePerfTracker();
 
   // Auto-start the product tour once for new users (per-user "seen" flag).
   useEffect(() => {

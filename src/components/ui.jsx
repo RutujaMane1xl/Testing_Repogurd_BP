@@ -4,7 +4,7 @@ import { Icon } from "./icons.jsx";
 import { HowItWorks } from "../guides.jsx";
 
 /* ---------------- Page header ---------------- */
-export function PageHeader({ title, subtitle, actions }) {
+export function PageHeader({ title, subtitle, actions, guideAction }) {
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, actions }) {
         {actions && <div className="flex gap-2 shrink-0">{actions}</div>}
       </div>
       {/* Per-page "How it works" guide renders directly under the heading. */}
-      <HowItWorks />
+      <HowItWorks action={guideAction} />
     </>
   );
 }
@@ -143,7 +143,7 @@ export function Stat({ icon, label, value, tone = "blue", delta }) {
 }
 
 /* ---------------- Modal ---------------- */
-export function Modal({ open, onClose, title, children, footer, wide, closeOnBackdrop = true, closeOnEsc = true }) {
+export function Modal({ open, onClose, title, children, footer, wide, size, closeOnBackdrop = true, closeOnEsc = true }) {
   useEffect(() => {
     const onEsc = (e) => e.key === "Escape" && closeOnEsc && onClose();
     if (open) window.addEventListener("keydown", onEsc);
@@ -163,7 +163,7 @@ export function Modal({ open, onClose, title, children, footer, wide, closeOnBac
   return createPortal(
     <div className="fixed inset-0 z-[100] grid place-items-center p-4 bg-black/55 backdrop-blur-sm"
       onClick={closeOnBackdrop ? onClose : undefined}>
-      <div className={`bg-surface border border-line2 rounded-2xl w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[90vh] overflow-auto animate-pop`}
+      <div className={`bg-surface border border-line2 rounded-2xl w-full ${size === "xl" ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-lg"} max-h-[90vh] overflow-auto animate-pop`}
         style={{ boxShadow: "var(--shadow)" }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-line sticky top-0 bg-surface z-10">
           <h3 className="font-semibold text-ink">{title}</h3>

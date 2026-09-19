@@ -19,6 +19,10 @@ export default defineConfig(({ mode }) => {
         // Proxy API calls to the Express backend during development.
         "/api": proxyTarget,
       },
+      // Dev only: transform the app's entry and the heaviest pages as soon as
+      // the server starts, so the first browser load after a (re)start does not
+      // wait for hundreds of on-demand module transforms.
+      warmup: { clientFiles: ["./src/main.jsx", "./src/App.jsx", "./src/components/Layout.jsx", "./src/pages/Dashboard.jsx", "./src/pages/PagePerformance.jsx", "./src/pages/pagePerformance/*.jsx"] },
     },
   };
 });

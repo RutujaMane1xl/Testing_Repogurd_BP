@@ -1,4 +1,6 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
+import { Spinner } from "./components/ui.jsx";
 import { RequireAuth } from "./auth.jsx";
 import Layout from "./components/Layout.jsx";
 import Login from "./pages/Login.jsx";
@@ -45,6 +47,10 @@ import Maintenance from "./pages/Maintenance.jsx";
 import GoogleSso from "./pages/GoogleSso.jsx";
 import DataPlatforms from "./pages/DataPlatforms.jsx";
 import OurOtherProducts from "./pages/OurOtherProducts.jsx";
+// Page Performance (eight tabs, charts, the guide) is loaded on first open so
+// it stays out of the main bundle every other page pays for.
+const PagePerformance = lazy(() => import("./pages/PagePerformance.jsx"));
+const Loading = () => <div className="py-16 grid place-items-center"><Spinner className="w-6 h-6" /></div>;
 
 export default function App() {
   return (
@@ -74,6 +80,7 @@ export default function App() {
         <Route path="/bug-history" element={<BugHistory />} />
         <Route path="/issue-groups" element={<IssueGroups />} />
         <Route path="/reports" element={<Reports />} />
+        <Route path="/page-performance" element={<Suspense fallback={<Loading />}><PagePerformance /></Suspense>} />
         <Route path="/users" element={<Users />} />
         <Route path="/roles" element={<Roles />} />
         <Route path="/notifications" element={<Notifications />} />

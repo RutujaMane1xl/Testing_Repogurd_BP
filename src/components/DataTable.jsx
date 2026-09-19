@@ -22,6 +22,8 @@ export default function DataTable({
   renderExpanded, renderCard, rowActions, exportName = "export",
   emptyTitle = "Nothing here yet", emptyHint, emptyIcon = "📭", toolbar, facets, onRowClick,
   fetcher, filterDeps, searchPlaceholder = "Global search…",
+  pageSizes = [10, 25, 50, 100], // the "Rows per page" choices (optional)
+  header, // optional: rendered inside the card above the toolbar (a title row, a stat strip)
   // Server mode: bump to refetch the current page in place — unlike a
   // `filterDeps` change, which resets to page 1 — e.g. after a row action.
   refreshKey,
@@ -230,6 +232,7 @@ export default function DataTable({
       <style>{`
         .dt-row:hover > td:first-child{box-shadow:inset 3px 0 0 0 rgb(var(--c-accent))}
       `}</style>
+      {header}
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 px-3 py-3 border-b border-line">
         <div className="relative">
@@ -301,7 +304,8 @@ export default function DataTable({
               {visibleCols.map((c) => {
                 const activeSort = sort?.key === c.key;
                 return (
-                  <th key={c.key} className={`th ${c.headerClassName || ""}`}>
+                  <th key={c.key} className={`th ${c.headerClassName || ""}`} title={c.headerTitle}>
+                    {/* `headerTitle` (optional): the header's hover definition; `header` stays plain text for the export */}
                     <button onClick={() => toggleSort(c)}
                       className={`group inline-flex items-center gap-1.5 ${activeSort ? "text-brand font-semibold" : ""} ${c.sortable ? "hover:text-ink" : "cursor-default"}`}>
                       {c.header} <SortIcon c={c} />
@@ -385,7 +389,7 @@ export default function DataTable({
             <span>Rows per page</span>
             <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
               className="bg-bg border border-line rounded-lg px-2 py-1 text-sm text-ink">
-              {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+              {pageSizes.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
             <span className="hidden sm:inline">
               · Showing {startIdx.toLocaleString()}–{endIdx.toLocaleString()} of {filteredCount.toLocaleString()} filtered
