@@ -28,7 +28,7 @@ export default function SettingsTab() {
   const toast = useToast();
   const confirm = useConfirm();
   const [data, setData] = useState(null);
-  const [admins, setAdmins] = useState({ list: [], copy: "all", supers: false, pdf: { alerts: true, escalation: true, recovery: true, test: false } });
+  const [admins, setAdmins] = useState({ list: [], never: [], copy: "all", supers: false, pdf: { alerts: true, escalation: true, recovery: true, test: false } });
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -42,7 +42,7 @@ export default function SettingsTab() {
     api.get("/page-performance/settings").then((s) => {
       if (!alive) return;
       setData(s);
-      const a = { list: s.global.adminRecipients || [], copy: s.global.copyAdmins || "all", supers: s.global.copySuperAdmins !== false, pdf: { ...{ alerts: true, escalation: true, recovery: true, test: false }, ...(s.global.attachPdf || {}) } };
+      const a = { list: s.global.adminRecipients || [], never: s.global.excludeRecipients || [], copy: s.global.copyAdmins || "all", supers: s.global.copySuperAdmins !== false, pdf: { ...{ alerts: true, escalation: true, recovery: true, test: false }, ...(s.global.attachPdf || {}) } };
       setAdmins(a); setSaved(JSON.stringify(a));
     }).catch((e) => alive && toast.error("Could not load settings", e.message));
     return () => { alive = false; };
@@ -55,11 +55,11 @@ export default function SettingsTab() {
 
   if (!data) return <div className="py-16 grid place-items-center"><Spinner className="w-6 h-6" /></div>;
 
-  const invalid = admins.list.filter((x) => !EMAIL_RE.test(x));
+  const invalid = [...admins.list, ...admins.never].filter((x) => !EMAIL_RE.test(x));
   const valid = admins.list.length - invalid.length;
   const dirty = saved !== JSON.stringify(admins);
   const superAdmins = data.superAdmins || [];
-  const body = () => ({ adminRecipients: admins.list.join(", "), copyAdmins: admins.copy, copySuperAdmins: admins.supers, attachPdf: admins.pdf });
+  const body = () => ({ adminRecipients: admins.list.join(", "), excludeRecipients: admins.never.join(", "), copyAdmins: admins.copy, copySuperAdmins: admins.supers, attachPdf: admins.pdf });
   const pdfOn = !!(admins.pdf.alerts || admins.pdf.escalation || admins.pdf.recovery || admins.pdf.test);
 
   const saveAdmins = async () => {
@@ -74,14 +74,15 @@ export default function SettingsTab() {
   // check the addresses and the mail setup. Nothing is stored server-side.
   const sendTest = async () => {
     if (invalid.length) { toast.error("Invalid Email ID", `${invalid.join(", ")} — fix or remove it first.`); return; }
-    const to = [...new Set([...admins.list, ...(admins.supers ? superAdmins : [])])];
+    const extra = admins.supers ? superAdmins.filter((e) => !admins.list.includes(e)) : []; // added by the super admin switch, not typed above
+    const to = [...new Set([...admins.list, ...extra])].filter((e) => !admins.never.includes(e));
     if (!to.length) { toast.error("No recipients", "Add at least one Email ID or switch on the super admin copy."); return; }
     const ok = await confirm({ title: "Send a test alert?", icon: "send", confirmText: "Send test email",
-      message: `A sample Critical alert for the Dashboard page goes to ${to.length} Email ID${to.length === 1 ? "" : "s"}: ${to.join(", ")}. No incident is created and nothing is stored.` });
+      message: `A sample Critical alert for the Dashboard page goes to ${to.length} Email ID${to.length === 1 ? "" : "s"}: ${admins.list.join(", ") || "—"}${extra.length ? ` — plus ${extra.join(", ")} because "Also copy every super admin user" is switched on` : ""}. No incident is created and nothing is stored.` });
     if (!ok) return;
     setTesting(true);
     try {
-      const r = await api.post("/page-performance/settings/test-email", { adminRecipients: admins.list.join(", "), copySuperAdmins: admins.supers });
+      const r = await api.post("/page-performance/settings/test-email", { adminRecipients: admins.list.join(", "), copySuperAdmins: admins.supers, excludeRecipients: admins.never.join(", ") });
       if (r.ok) toast.success("Test email sent successfully.", `Sent to ${r.to.join(", ")}.`);
       else toast.error("Test email not sent", r.message || "Email is disabled by the email preferences.");
     } catch (e) { toast.error("Test email failed", e.message); }
@@ -150,6 +151,9 @@ export default function SettingsTab() {
                 </div>
               </div>
             </div>
+            <Field label="Never email these Email IDs" hint="Skipped everywhere — even when the super admin copy, an organization's owner or an incident's assignees would add them. For system accounts such as the built-in super admin.">
+              <EmailChips value={admins.never} onChange={(never) => setAdmins({ ...admins, never })} placeholder="Enter Email ID, then comma or Enter" />
+            </Field>
             <Receives copy={admins.copy} supers={admins.supers} superCount={superAdmins.length} recoveryOn={data.global.rules?.recoveryEmail !== false} />
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn-ghost border-dashed text-dim" onClick={sendTest} disabled={testing || saving} title="A sample Critical alert to the Email IDs above — nothing is stored">
