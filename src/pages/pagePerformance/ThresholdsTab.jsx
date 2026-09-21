@@ -26,6 +26,40 @@ const RULES = [
   ["escalationMinutes", "Escalation after (minutes)", "Still open after this → every System Admin is copied once."],
 ];
 
+// Plain-language notes shown on the page — a line under every metric, the
+// "Applies to" column in everyday words (the technical figure in brackets),
+// and a "Means:" example under every rule that follows the values as they
+// are typed. Text only: the ⓘ buttons still open the full guide.
+const B = ({ children }) => <b className="text-ink font-semibold">{children}</b>;
+const METRIC_NOTE = {
+  pageLoad: <>From the click until the page is on screen and usable. <B>This is the one that sends emails.</B> 2 s is fine; over 4 s users start to give up.</>,
+  ttfb: <>How long the server takes to <B>start</B> answering when someone refreshes the browser. Slow here = the server, not the page.</>,
+  lcp: <>When the <B>biggest thing on the screen</B> appears after a refresh — what a user feels as "the page is there".</>,
+  api: <>How long <B>one request</B> to the server takes, from asking to the full answer. Colours the "API calls on this page" table.</>,
+  db: <>The part of a request spent <B>waiting for the database</B>. Slow here usually means a missing index.</>,
+  errorRate: <>Opens where <B>at least one request failed</B> (error 500, no reply…). 5 % = 5 of every 100 opens. Colours the status; does not send an email.</>,
+  degradation: <>How much slower than <B>this page's own usual speed</B> (its last 7 days). 100 % = twice as slow as usual. Used in the diagnosis.</>,
+};
+const APPLIES_PLAIN = (f) => ({
+  pageLoad: ["The slowest 5 of 100 opens", `in the last ${f.rules.windowMinutes || "?"} minutes`],
+  ttfb: ["Full reloads only", "the slowest 5 of 100"],
+  lcp: ["Full reloads only", "3 of 4 opens faster"],
+  api: ["Each request separately", ""],
+  db: ["Inside each request", ""],
+  errorRate: ["Share of opens", "with a failed request"],
+  degradation: ["Against the 7-day average", ""],
+});
+const RULE_MEANS = {
+  windowMinutes: (f) => `each minute-check looks at the opens of the last ${f.rules.windowMinutes || "?"} minutes.`,
+  consecutiveMinutes: (f) => `${f.rules.consecutiveMinutes || "?"} minute-checks in a row must find the page over ${f.thresholds.pageLoad.slow || "?"} s (Slow) or ${f.thresholds.pageLoad.critical || "?"} s (Critical). It is minutes, not a count of slow opens or errors.`,
+  warningMinutes: (f) => `Warning is less urgent, so it needs ${f.rules.warningMinutes || "?"} minutes in a row over ${f.thresholds.pageLoad.warning || "?"} s.`,
+  minLoads: (f) => `fewer than ${f.rules.minLoads || "?"} opens in ${f.rules.windowMinutes || "?"} minutes is not a pattern — one person's slow open never alerts by itself.`,
+  resolveMinutes: (f) => `after ${f.rules.resolveMinutes || "?"} calm minutes (under ${f.thresholds.pageLoad.warning || "?"} s, or nobody opened the page) the incident closes and the recovery email goes out.`,
+  cooldownMinutes: (f) => `if the page gets worse again within ${f.rules.cooldownMinutes || "?"} minutes you are not emailed twice — it is recorded as "suppressed" in the Alerts tab.`,
+  escalationMinutes: (f) => `an incident nobody fixed for ${f.rules.escalationMinutes || "?"} minutes is emailed once more, to every alert recipient.`,
+};
+const LEVEL_LEGEND = [["Healthy — under every limit", "bg-ok"], ["Warning — keep an eye on it", "bg-warn"], ["Slow — look into it soon", "bg-[#ea580c]"], ["Critical — act now", "bg-danger"]];
+
 // Global thresholds and detection rules — what every organization and page
 // inherits — plus the change log. Organization and page overrides live on
 // their own rows (Settings tab / Edit page).
@@ -87,14 +121,31 @@ export default function ThresholdsTab({ ctx }) {
         <Card className="lg:col-span-3" pad={false}>
           <div className="px-5 pt-4"><SectionTitle title="Thresholds — global defaults" sub='Every level is "greater than". An organization (Settings tab) or a page (Edit page) may override any single value.'
             right={<button type="button" className="btn-ghost text-xs whitespace-nowrap" onClick={() => openGuide("load")} title="What every metric means and how it is measured"><Icon name="info" className="w-3.5 h-3.5 text-brand" /> How these are measured</button>} /></div>
+          {/* how this page works — three steps, the one sentence that matters, the colour legend */}
+          <div className="mx-5 mb-3 p-3.5 rounded-xl border border-brand/30 bg-brand/5">
+            <p className="text-[12.5px] font-bold text-ink mb-2">💡 How this page works</p>
+            <div className="grid sm:grid-cols-3 gap-3 text-[12px] text-dim">
+              {[["Limits — how slow is \"slow\"", "Each row below is one thing that is measured. Three levels: over Warning → amber, over Slow → orange, over Critical → red."],
+                ["Rules — how long before anyone is told", "The card on the right: a page must stay over a limit for some minutes in a row before an incident opens and an email goes out."],
+                ["Who is told", `The alert recipients in Settings & Recipients. Today: ${data.global.adminRecipients?.length ? data.global.adminRecipients.join(", ") : "nobody set"}.`]].map(([t, d], i) => (
+                <div key={t} className="flex gap-2 items-start"><span className="w-5 h-5 rounded-full bg-brand text-white grid place-items-center text-[11px] font-extrabold shrink-0">{i + 1}</span><span><b className="block text-ink font-semibold">{t}</b>{d}</span></div>
+              ))}
+            </div>
+            <p className="text-[12px] text-dim mt-2.5"><B>Only the first row — Page load time — opens incidents and sends emails.</B> The other rows colour the status of pages and API calls and feed the reports and "How to resolve"; they never send an email on their own.</p>
+            <div className="flex flex-wrap gap-1.5 mt-2 text-[11.5px] text-dim">
+              {LEVEL_LEGEND.map(([t, c]) => <span key={t} className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5"><i className={`w-2 h-2 rounded-full ${c}`} />{t}</span>)}
+            </div>
+          </div>
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr><th className="th">Metric</th><th className="th">Warning</th><th className="th">Slow</th><th className="th">Critical</th><th className="th">Applies to</th></tr></thead>
             <tbody>
               {METRICS.map(([m, label, unit, applies]) => (
                 <tr key={m} className="border-t border-line align-top">
-                  <td className="cell text-dim">{label} <span className="text-muted">({unit})</span> <button type="button" onClick={() => openGuide(GUIDE_ID[m])} title={`What "${label}" means and how it is measured`} className="inline-grid place-items-center w-4 h-4 rounded-full bg-brand/15 text-brand text-[9.5px] font-extrabold align-[1px] hover:bg-brand/25">i</button>{errors[m] && <p className="text-danger text-[11px] mt-1">{errors[m]}</p>}</td>
+                  <td className="cell text-dim">{label} <span className="text-muted">({unit})</span> <button type="button" onClick={() => openGuide(GUIDE_ID[m])} title={`What "${label}" means and how it is measured`} className="inline-grid place-items-center w-4 h-4 rounded-full bg-brand/15 text-brand text-[9.5px] font-extrabold align-[1px] hover:bg-brand/25">i</button>
+                    {METRIC_NOTE[m] && <p className="text-[11.5px] text-muted leading-snug mt-1 max-w-[380px]">{METRIC_NOTE[m]}</p>}
+                    {errors[m] && <p className="text-danger text-[11px] mt-1">{errors[m]}</p>}</td>
                   {LEVELS.map((l) => <td key={l} className="cell"><input className="input w-24" value={form.thresholds[m][l]} onChange={(e) => setTh(m, l, e.target.value)} inputMode="decimal" maxLength={8} /></td>)}
-                  <td className="cell text-muted text-xs">{applies}</td>
+                  <td className="cell text-muted text-xs leading-snug"><b className="block text-dim font-semibold">{APPLIES_PLAIN(form)[m][0]}</b>{APPLIES_PLAIN(form)[m][1]}{["pageLoad", "ttfb", "lcp", "api", "db"].includes(m) && <span className="block">({applies})</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -102,12 +153,22 @@ export default function ThresholdsTab({ ctx }) {
         </Card>
         <Card className="lg:col-span-2">
           <SectionTitle title="Detection and alert rules" sub="How a slow moment becomes an incident" />
+          <p className="mb-3 p-3 rounded-xl border border-brand/30 bg-brand/5 text-[12px] text-dim leading-relaxed"><B>Read it as a clock:</B> once a minute RepoGuard looks at the last few minutes of each page (per organization) and asks "is it over a limit?". Only when the answer is <B>yes several minutes in a row</B> does it open an incident and email. A single bad minute is ignored; smaller numbers here = quicker but noisier, larger = calmer but later.</p>
           <div className="space-y-3">
-            {RULES.map(([k, label, hint]) => <Field key={k} label={label} hint={hint} error={errors[k]}><input className="input w-32" value={form.rules[k]} onChange={(e) => setRule(k, e.target.value)} inputMode="numeric" maxLength={5} /></Field>)}
-            <label className="flex items-center gap-2 text-sm text-dim"><input type="checkbox" checked={!!form.rules.recoveryEmail} onChange={(e) => setRule("recoveryEmail", e.target.checked)} /> Send a recovery notification when the page returns below the threshold</label>
+            {RULES.map(([k, label, hint]) => <Field key={k} label={label} error={errors[k]}
+              hint={<>{hint}<span className="block text-dim mt-0.5"><B>Means:</B> {RULE_MEANS[k](form)}</span></>}>
+              <input className="input w-32" value={form.rules[k]} onChange={(e) => setRule(k, e.target.value)} inputMode="numeric" maxLength={5} /></Field>)}
+            <label className="flex items-center gap-2 text-sm text-dim flex-wrap"><input type="checkbox" checked={!!form.rules.recoveryEmail} onChange={(e) => setRule("recoveryEmail", e.target.checked)} /> Send a recovery notification when the page returns below the threshold <span className="text-[11px] text-muted">— the "fast again" email; untick for alerts only</span></label>
           </div>
           <div className="mt-4 p-3 rounded-lg border border-line font-mono text-[12px] text-dim whitespace-pre-wrap">IF P95 page load &gt; {form.thresholds.pageLoad.critical || "?"} s FOR {form.rules.consecutiveMinutes || "?"} min AND loads ≥ {form.rules.minLoads || "?"}   (one organization × page)
 THEN create Critical incident AND email the alert recipients</div>
+          {/* the same rule as a story, from the values as typed */}
+          <div className="mt-3 p-3 rounded-lg border border-brand/30 bg-brand/5 text-[12.5px] leading-relaxed text-dim">
+            <p className="font-semibold text-ink mb-1">📖 The rule, as a story <span className="text-muted font-normal text-[11.5px]">(updates as you type)</span></p>
+            When a page takes more than <B>{form.thresholds.pageLoad.critical || "?"} s</B> to open (for the slowest 5 of 100 opens) for <B>{form.rules.consecutiveMinutes || "?"} minutes in a row</B>, with at least <B>{form.rules.minLoads || "?"} opens</B> in those minutes, RepoGuard opens a <B>Critical</B> incident and emails the alert recipients straight away.
+            Over <B>{form.thresholds.pageLoad.slow || "?"} s</B> for {form.rules.consecutiveMinutes || "?"} minutes → a Slow incident; over <B>{form.thresholds.pageLoad.warning || "?"} s</B> for <B>{form.rules.warningMinutes || "?"} minutes</B> → a Warning.
+            If it is still open after <B>{form.rules.escalationMinutes || "?"} minutes</B>, everyone is emailed again. After <B>{form.rules.resolveMinutes || "?"} calm minutes</B> it closes{form.rules.recoveryEmail ? " and a recovery email is sent" : " — with no recovery email, as the box above is unticked"}. Never two emails for the same incident within <B>{form.rules.cooldownMinutes || "?"} minutes</B>.
+          </div>
           <div className="flex justify-end gap-2 mt-4">
             <button className="btn-ghost" onClick={reset}>Reset to defaults</button>
             <button className="btn-primary" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save Thresholds"}</button>

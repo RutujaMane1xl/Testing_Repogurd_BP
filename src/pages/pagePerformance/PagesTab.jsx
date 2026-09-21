@@ -5,6 +5,8 @@ import { Icon } from "../../components/icons.jsx";
 import DataTable from "../../components/DataTable.jsx";
 import FilterSelect from "../../components/FilterSelect.jsx";
 import { StatusBadge, STATUS, METRIC_HELP, Spark, Meter, StatusChips, ago, fmtS, fmtN, fmtDT, fmtPct } from "./shared.jsx";
+import { ResolveCell, resolveText, detailAnchor, useAiPrompt, AiPromptModal, Bulb } from "./Resolve.jsx";
+import { ProblemSummaryModal } from "./ProblemSummary.jsx";
 
 const TYPES = [{ value: "", label: "All page types" }, ...["dashboard", "list", "detail", "report", "form", "settings", "other"].map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))];
 const MEASURED = [{ value: "1", label: "Pages with loads" }, { value: "", label: "Every page" }];
@@ -15,10 +17,14 @@ const TYPE_ICON = { dashboard: "dashboard", list: "columns", detail: "file", rep
 // application's own routes — nothing to add; Edit renames a page, pauses its
 // monitoring or sets the page's own thresholds. Status chips above the table
 // count the whole scope and filter it; each row carries a P95 sparkline and
-// a meter against the critical threshold.
+// a meter against the critical threshold. "How to resolve" says what to do
+// about each page, and the AI fix prompt (one row, or the selected rows)
+// writes the whole fix request to copy into Claude (Resolve.jsx).
 export default function PagesTab({ ctx }) {
-  const { orgParam, period, openPage, pagesStatus, live } = ctx;
+  const { orgParam, period, compare, openPage, pagesStatus, live } = ctx;
   const toast = useToast();
+  const prompt = useAiPrompt({ orgParam, period, compare });
+  const [summary, setSummary] = useState(false); // the Problem summary window
   const [filters, setFilters] = useState({ status: pagesStatus || "", type: "", measured: "1" }); // status: the chip clicked on the Overview, if any
   const [editing, setEditing] = useState(null); // page row being edited
   const [reloadKey, setReloadKey] = useState(0);
@@ -50,6 +56,8 @@ export default function PagesTab({ ctx }) {
     { key: "ttfbAvg", header: "TTFB", headerTitle: "Time to first byte on full page loads (browser refresh): how long the server took to start answering.", sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{r.ttfbAvg ? fmtS(r.ttfbAvg) : "—"}</span> },
     { key: "lcpP75", header: "LCP", headerTitle: "Largest contentful paint on full page loads: when the biggest visible element appeared (75 % of loads were faster).", sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{r.lcpP75 ? fmtS(r.lcpP75) : "—"}</span> },
     { key: "errorRate", header: "Errors", headerTitle: METRIC_HELP.errorRate, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className={r.errorRate > 0 ? "text-danger font-semibold" : "text-muted"}>{fmtPct(r.errorRate)}</span> },
+    { key: "resolve", header: "How to resolve", headerTitle: "What to do about the page, worked out from its own figures for the period — the reason under it. AI fix prompt writes the whole fix request to copy into Claude.", sortable: false, hideable: true,
+      exportValue: (r) => resolveText(r.resolve), render: (r) => <ResolveCell row={r} onOpen={(anchor) => { detailAnchor.id = anchor; openPage(r.route); }} onPrompt={() => prompt.generate([r])} /> },
     { key: "lastAt", header: "Last accessed", headerTitle: "When this page was last opened in the period.", sortable: true, hideable: true, exportValue: (r) => r.lastAt ? fmtDT(r.lastAt) : "", render: (r) => <span className="text-muted text-xs whitespace-nowrap" title={r.lastAt ? fmtDT(r.lastAt) : ""}>{ago(r.lastAt)}</span> },
     { key: "status", header: "Status", headerTitle: "Healthy · Warning · Slow · Critical — from the page's P95 (and TTFB, LCP, errors) against the thresholds.", sortable: true, render: (r) => <span className="inline-flex items-center gap-1.5"><StatusBadge status={r.status} />{!r.monitoring && <Badge tone="slate">Paused</Badge>}</span> },
   ];
@@ -65,11 +73,21 @@ export default function PagesTab({ ctx }) {
     <>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <StatusChips counts={counts} value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })} allLabel="All pages" allCount={counts?.measured} />
+        <button type="button" onClick={() => setSummary(true)} className="btn-ghost text-xs" title="Every page's problem in plain words — what is wrong, why it matters and what to do">
+          <Icon name="menu" className="w-3.5 h-3.5 text-brand" /> Problem summary
+          {counts && counts.warning + counts.slow + counts.critical > 0 && <span className="ml-0.5 px-1.5 py-px rounded-full bg-danger text-white text-[10px] font-extrabold leading-4">{counts.warning + counts.slow + counts.critical}</span>}
+        </button>
         <span className="text-[11px] text-muted ml-auto">Status follows the page's P95 (and TTFB, LCP, errors) against the thresholds · hover a column header for its definition · click a row for the page view</span>
       </div>
       <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, period, orgParam, reloadKey]} refreshKey={live} exportName="page-performance"
         searchPlaceholder="Search page name or URL…" toolbar={toolbar} initialSort={{ key: "p95", dir: "desc" }} pageSize={25} getId={(r) => r.route}
         onRowClick={(r) => openPage(r.route)}
+        selectable bulkActions={(routes) => (
+          <button onClick={() => prompt.generate(routes)} title="One fix request for every selected page — copy it into Claude"
+            className="px-3 py-1 rounded-lg bg-surface border border-brand/40 text-brand text-xs font-bold inline-flex items-center gap-1.5 hover:bg-brand/10">
+            <Bulb className="w-3.5 h-3.5" /> AI fix prompt ({routes.length})
+          </button>
+        )}
         rowActions={(r) => (
           <span className="inline-flex items-center gap-2">
             <button onClick={(e) => { e.stopPropagation(); openPage(r.route); }} className="text-muted hover:text-ink" title="View page"><Icon name="eye" className="w-4 h-4" /></button>
@@ -78,6 +96,8 @@ export default function PagesTab({ ctx }) {
         )}
         emptyIcon="📈" emptyTitle="No records found" emptyHint="Page loads appear here as users open RepoGuard's pages." />
       <EditPageModal page={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); toast.success("Page updated successfully."); }} />
+      <ProblemSummaryModal open={summary} onClose={() => setSummary(false)} ctx={ctx} prompt={prompt} />
+      <AiPromptModal prompt={prompt} />
     </>
   );
 }

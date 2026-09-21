@@ -6,6 +6,7 @@ import DataTable from "../../components/DataTable.jsx";
 import FilterSelect from "../../components/FilterSelect.jsx";
 import { Tile, Delta, LineChart, Legend, Bars, SectionTitle, StatusBadge, ToneBadge, METRIC_HELP, INCIDENT_STATUS, ALERT_TYPE, SEVERITY_LABEL, fmtS, fmtSec, fmtN, fmtDT, fmtPct, incNo, thresholdLines } from "./shared.jsx";
 import { EditPageModal } from "./PagesTab.jsx";
+import { detailAnchor, useAiPrompt, AiPromptModal, Bulb } from "./Resolve.jsx";
 
 // One page, one scope: figures against the compare period, the timeline with
 // incident band and backend restarts, where the time goes, the API calls and
@@ -18,6 +19,7 @@ export default function PageDetailTab({ ctx, route }) {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const prompt = useAiPrompt({ orgParam, period, compare });
 
   // A filter or page change reloads with the spinner; the live tick quietly.
   useEffect(() => {
@@ -28,6 +30,13 @@ export default function PageDetailTab({ ctx, route }) {
       .then((d) => alive && setData(d)).catch((e) => alive && setError(e.message));
     return () => { alive = false; };
   }, [route, period, compare, orgParam, reloadKey, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "See the API calls / database commands" from the Pages tab: scroll to that table once the page has loaded
+  useEffect(() => {
+    if (!data || !detailAnchor.id) return;
+    const id = detailAnchor.id; detailAnchor.id = null;
+    const t = setTimeout(() => document.getElementById(`pp-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    return () => clearTimeout(t);
+  }, [data]);
 
   if (error) return <p className="text-sm text-danger">{error}</p>;
   if (!data) return <div className="py-16 grid place-items-center"><Spinner className="w-6 h-6" /></div>;
@@ -47,6 +56,7 @@ export default function PageDetailTab({ ctx, route }) {
         </div>
         <div className="flex gap-2">
           <button className="btn-ghost text-xs" onClick={() => openGuide("load")} title="What every figure means and how it is measured"><Icon name="info" className="w-3.5 h-3.5 text-brand" /> How these are measured</button>
+          <button className="btn-ghost text-xs" onClick={() => prompt.generate([page])} title="Write the whole fix request for this page — copy it into Claude"><Bulb className="w-3.5 h-3.5 text-brand" /> AI fix prompt</button>
           <button className="btn-ghost text-xs" onClick={() => setEditing(page)}><Icon name="pencil" className="w-3.5 h-3.5" /> Edit page &amp; thresholds</button>
           {open && <button className="btn-danger text-xs" onClick={() => openIncident(open._id)}>{incNo(open.number)} · {SEVERITY_LABEL[open.severity]}</button>}
         </div>
@@ -79,6 +89,13 @@ export default function PageDetailTab({ ctx, route }) {
           <SectionTitle title="Where the time goes" sub={contributors.total ? `Average share of a ${fmtS(contributors.total)} load · measured in RepoGuard's own backend` : "No loads in this period"} />
           <Bars rows={contributors.parts.map((p) => ({ label: p.label, value: p.ms, share: p.share, color: p.label.startsWith("Database") ? "rgb(var(--c-danger))" : p.label.startsWith("API") ? "rgb(var(--c-warn))" : p.label.startsWith("Frontend") ? "rgb(var(--c-accent))" : "rgb(var(--c-muted))" }))} />
           <div className="mt-4 space-y-2">
+            {data.resolve && (
+              <div className={`border-l-[3px] rounded-r-lg px-3 py-2 text-[12.5px] ${data.resolve.kind === "ok" ? "border-ok bg-ok/10" : "border-brand bg-brand/10"}`}>
+                <p className="font-semibold text-ink">How to resolve</p>
+                <p className="text-ink mt-0.5">{data.resolve.text}</p>
+                {data.resolve.why && <p className="text-muted text-[11.5px] mt-0.5"><span className="text-dim font-semibold">Why:</span> {data.resolve.why}</p>}
+              </div>
+            )}
             {diagnosis ? (
               <>
                 {diagnosis.causes.map((c, i) => (
@@ -99,10 +116,10 @@ export default function PageDetailTab({ ctx, route }) {
         </Card>
       </div>
 
-      <ApiCallsTable ctx={ctx} route={route} />
+      <div id="pp-apis"><ApiCallsTable ctx={ctx} route={route} /></div>
 
       <div className="grid lg:grid-cols-3 gap-3 sm:gap-4 items-start">
-        <div className="lg:col-span-2"><DbCommandsTable ctx={ctx} route={route} /></div>
+        <div className="lg:col-span-2" id="pp-queries"><DbCommandsTable ctx={ctx} route={route} /></div>
         <Card>
           <SectionTitle title="Who and how" sub="Split by project scope, device and browser" />
           <p className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">By selected scope</p>
@@ -143,6 +160,7 @@ export default function PageDetailTab({ ctx, route }) {
         </Card>
       </div>
       <EditPageModal page={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); toast.success("Page updated successfully."); }} />
+      <AiPromptModal prompt={prompt} />
     </div>
   );
 }

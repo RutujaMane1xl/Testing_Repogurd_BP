@@ -5,6 +5,7 @@ import { Icon } from "../../components/icons.jsx";
 import DataTable from "../../components/DataTable.jsx";
 import { SectionTitle, Switch, EmailChips, EMAIL_RE, OrgAvatar } from "./shared.jsx";
 import { METRICS } from "./ThresholdsTab.jsx";
+import { WhenMailModal } from "./WhenMailModal.jsx";
 
 const COPY = [
   ["all", "Every alert", "Warning, slow, critical, escalation and recovery."],
@@ -24,10 +25,11 @@ const KINDS = [["warning", "Warning", "rgb(var(--c-warn))"], ["slow", "Slow", "#
 // every page and organization, plus the organization's owner per row when
 // enabled), and each organization's threshold override. Data isolation needs
 // no setting — it is how the rows are stored.
-export default function SettingsTab() {
+export default function SettingsTab({ ctx }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [data, setData] = useState(null);
+  const [whenOpen, setWhenOpen] = useState(false); // "When is an email sent?" window
   const [admins, setAdmins] = useState({ list: [], never: [], copy: "all", supers: false, pdf: { alerts: true, escalation: true, recovery: true, test: false } });
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
@@ -114,6 +116,7 @@ export default function SettingsTab() {
           <div className="flex items-start gap-3 mb-4">
             <span className="w-8 h-8 rounded-lg grid place-items-center bg-brand/15 text-brand shrink-0"><Icon name="mail" className="w-4 h-4" /></span>
             <div className="min-w-0 flex-1"><h3 className="font-semibold text-ink text-sm">Alert recipients</h3><p className="text-[11.5px] text-muted mt-0.5">Every alert email — for any page, any organization — goes to these Email IDs. Add as many as you need.</p></div>
+            <button type="button" className="btn-ghost text-xs whitespace-nowrap" onClick={() => setWhenOpen(true)} title="When an email goes out, which kinds exist, who gets each, and what never sends one"><Icon name="info" className="w-3.5 h-3.5 text-brand" /> When is an email sent?</button>
             <Badge tone={invalid.length ? "red" : "purple"}>{valid} Email ID{valid === 1 ? "" : "s"}{invalid.length ? ` · ${invalid.length} invalid` : ""}</Badge>
           </div>
           <div className="space-y-4">
@@ -154,7 +157,8 @@ export default function SettingsTab() {
             <Field label="Never email these Email IDs" hint="Skipped everywhere — even when the super admin copy, an organization's owner or an incident's assignees would add them. For system accounts such as the built-in super admin.">
               <EmailChips value={admins.never} onChange={(never) => setAdmins({ ...admins, never })} placeholder="Enter Email ID, then comma or Enter" />
             </Field>
-            <Receives copy={admins.copy} supers={admins.supers} superCount={superAdmins.length} recoveryOn={data.global.rules?.recoveryEmail !== false} />
+            <Receives copy={admins.copy} supers={admins.supers} superCount={superAdmins.length} recoveryOn={data.global.rules?.recoveryEmail !== false} onWhen={() => setWhenOpen(true)} />
+            <WhenMailModal open={whenOpen} onClose={() => setWhenOpen(false)} data={data} admins={admins} superAdmins={superAdmins} ctx={ctx} onTest={sendTest} testing={testing} />
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn-ghost border-dashed text-dim" onClick={sendTest} disabled={testing || saving} title="A sample Critical alert to the Email IDs above — nothing is stored">
                 <Icon name="send" className="w-4 h-4" /> {testing ? "Sending…" : "Send test email"}
@@ -229,7 +233,7 @@ function Pill({ children, tone, dot }) {
 }
 
 /** The "Who receives what" table — display only, from the choices above. */
-function Receives({ copy, supers, superCount, recoveryOn }) {
+function Receives({ copy, supers, superCount, recoveryOn, onWhen }) {
   const rec = RECEIVES[copy] || RECEIVES.all;
   const cell = (v, k) => {
     if (k === "recovery" && !recoveryOn) return <span className="text-muted text-[11px]">off in Thresholds &amp; Rules</span>;
@@ -239,7 +243,7 @@ function Receives({ copy, supers, superCount, recoveryOn }) {
   };
   return (
     <div className="rounded-lg border border-line bg-surface2/50 px-3 py-2.5">
-      <p className="text-xs font-semibold text-ink">Who receives what <span className="font-normal text-muted">— from the choices above; updates as you change them</span></p>
+      <p className="text-xs font-semibold text-ink flex flex-wrap items-center gap-x-2">Who receives what <span className="font-normal text-muted">— from the choices above; updates as you change them</span>{onWhen && <button type="button" onClick={onWhen} className="ml-auto text-[11.5px] font-semibold text-brand hover:underline">When is an email sent? →</button>}</p>
       <div className="overflow-x-auto"><table className="w-full text-xs mt-2 min-w-[420px]">
         <thead><tr>{["Alert", "Recipients above", `Super admin users (${superCount})`, "Organization owner"].map((h) => <th key={h} className="text-left font-semibold text-[10.5px] uppercase tracking-wider text-muted py-1.5 pr-2 border-b border-line">{h}</th>)}</tr></thead>
         <tbody>
