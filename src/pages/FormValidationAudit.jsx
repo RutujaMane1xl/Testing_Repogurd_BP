@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, qs, downloadFile } from "../api.js";
-import { PageHeader, Spinner, EmptyState, Skeleton, Modal, useToast, Menu, MenuItem, MenuLabel } from "../components/ui.jsx";
+import { PageHeader, Spinner, EmptyState, Skeleton, Modal, useToast, useConfirm, Menu, MenuItem, MenuLabel } from "../components/ui.jsx";
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import FormAuditSchedules from "../components/FormAuditSchedules.jsx";
@@ -278,6 +278,7 @@ const PAGE_STYLE = `
 
 export default function FormValidationAudit() {
   const toast = useToast();
+  const confirmDialog = useConfirm();
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   // Real customer organisations only — exclude the platform "Super Admin" home
   // org (isDefault), which holds no forms and shouldn't be a viewing target.
@@ -294,7 +295,9 @@ export default function FormValidationAudit() {
   const [data, setData] = useState({ rows: [], total: 0, filtered: 0 });
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
-  const [picked, setPicked] = useState(new Set()); // selected form ids (page-scoped)
+  const [picked, setPicked] = useState(new Set()); // selected form ids — kept across pages, cleared when the result set changes
+  const [pickedFields, setPickedFields] = useState(null); // field total of a "Select all N forms" selection (the rows are not all loaded)
+  const [selectingAll, setSelectingAll] = useState(false);
   const [confirm, setConfirm] = useState(null); // { ids, forms } while the delete dialog is open
   const [ai, setAi] = useState(null); // AI fix-prompt dialog state
   const [collapsed, setCollapsed] = useState(new Set()); // collapsed form card ids
@@ -320,8 +323,8 @@ export default function FormValidationAudit() {
   useEffect(() => { const t = setTimeout(() => setDebouncedQ(query), 300); return () => clearTimeout(t); }, [query]);
   // reset to page 1 when anything that changes the result set changes
   useEffect(() => { setPage(1); }, [filters, repoPick, statusFilter, debouncedQ, pageSize, orgParam]);
-  // selection is page-scoped — clear it whenever the visible set changes
-  useEffect(() => { setPicked(new Set()); }, [page, pageSize, debouncedQ, filters, repoPick, statusFilter, orgParam, reloadKey]);
+  // the selection is kept while paging; it is cleared whenever the result set itself changes
+  useEffect(() => { setPicked(new Set()); setPickedFields(null); }, [debouncedQ, filters, repoPick, statusFilter, orgParam, reloadKey]);
 
   // summary
   useEffect(() => {
@@ -366,10 +369,45 @@ export default function FormValidationAudit() {
   const toggleForm = (id) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allOnPage = data.rows.length > 0 && data.rows.every((f) => picked.has(f.id));
   const someOnPage = data.rows.some((f) => picked.has(f.id));
-  const clearSel = () => setPicked(new Set());
+  const clearSel = () => { setPicked(new Set()); setPickedFields(null); };
+  // "Select all N forms": every id matching the current filters, across pages (one read-only request)
+  const selectAllMatching = async () => {
+    setSelectingAll(true);
+    try {
+      const r = await api.get("/form-audit/forms" + qs({ idsOnly: 1, q: debouncedQ, status: statusFilter, project: filters.project, repositories: [...repoPick].join(","), module: filters.module, severity: filters.severity, organization: orgParam }));
+      setPicked(new Set(r.ids || [])); setPickedFields(r.fields ?? null);
+    } catch (e) { toast.error("Could not select all forms", e.message); }
+    finally { setSelectingAll(false); }
+  };
+  const invertOnPage = () => setPicked((s) => { const n = new Set(s); data.rows.forEach((f) => (n.has(f.id) ? n.delete(f.id) : n.add(f.id))); return n; });
   const toggleAll = () => setPicked((s) => { const n = new Set(s); if (allOnPage) data.rows.forEach((f) => n.delete(f.id)); else data.rows.forEach((f) => n.add(f.id)); return n; });
-  const selForms = data.rows.filter((f) => picked.has(f.id));
-  const selFields = selForms.reduce((a, f) => a + (f.fieldCount || f.fields.length), 0);
+  const selOnPage = data.rows.filter((f) => picked.has(f.id));
+  const rowIds = new Set(data.rows.map((f) => f.id));
+  const offPageIds = [...picked].filter((id) => !rowIds.has(id)); // selected on another page (ids only)
+  const selForms = [...selOnPage, ...offPageIds.map((id) => ({ id, formName: "(on another page)", fields: [], fieldCount: 0, status: "open", offPage: true }))];
+  const selFields = pickedFields != null && offPageIds.length ? pickedFields : selOnPage.reduce((a, f) => a + (f.fieldCount || f.fields.length), 0);
+  // the bulk bar: the per-form status actions for every selected form at once —
+  // each button says how many of the selection it applies to
+  const selBy = { open: selForms.filter((f) => (f.status || "open") === "open"), resolved: selForms.filter((f) => f.status === "resolved"), ignored: selForms.filter((f) => f.status === "ignored") };
+  const toResolve = selForms.filter((f) => f.status !== "resolved"), toIgnore = selForms.filter((f) => f.status !== "ignored"), toReopen = [...selBy.resolved, ...selBy.ignored];
+  const fieldsOf = (forms) => forms.reduce((a, f) => a + (f.fieldCount || f.fields.length), 0);
+  const listOf = (forms) => { const here = forms.filter((f) => !f.offPage), off = forms.length - here.length; return here.slice(0, 5).map((f) => `${f.formName} · ${f.fieldCount || f.fields.length} field${(f.fieldCount || f.fields.length) === 1 ? "" : "s"}`).join(" · ") + (here.length > 5 ? ` · … and ${here.length - 5} more` : "") + (off ? `${here.length ? " · " : ""}${off} on other page${off === 1 ? "" : "s"}` : ""); };
+  const bulkStatus = async (forms, status) => {
+    if (!forms.length) return;
+    const n = forms.length, what = `${n} form${n === 1 ? "" : "s"}`;
+    const copy = status === "resolved"
+      ? { title: `Mark ${what} as resolved?`, message: `They move to the Resolved view and drop out of Open; you can reopen them later. ${fieldsOf(forms)} field${fieldsOf(forms) === 1 ? "" : "s"} in total. Forms: ${listOf(forms)}.`, confirmText: `Mark ${n} resolved`, icon: "check" }
+      : status === "ignored"
+        ? { title: `Ignore ${what}?`, message: `They are excluded from future scans and move to the Ignored view; Restore brings them back. Forms: ${listOf(forms)}.`, confirmText: `Ignore ${n}`, icon: "ban" }
+        : { title: `Reopen ${what}?`, message: `They return to the Open view and are checked again on the next scan. Forms: ${listOf(forms)}.`, confirmText: `Reopen ${n}`, icon: "refresh" };
+    if (await confirmDialog(copy)) await setFormStatus(forms, status);
+  };
+  const exportSelected = async (format) => {
+    try {
+      await downloadFile("/form-audit/export" + qs({ format, ids: selForms.map((f) => f.id).join(","), organization: orgParam }), `form-validation-audit-selected.${format}`);
+      toast.success(`Exported ${selForms.length} form${selForms.length === 1 ? "" : "s"} as ${format.toUpperCase()}`);
+    } catch (e) { toast.error("Export failed", e.message); }
+  };
   const askDelete = (forms) => setConfirm({ ids: forms.map((f) => f.id), forms });
   const doDelete = async () => {
     const ids = confirm.ids;
@@ -653,11 +691,20 @@ export default function FormValidationAudit() {
         {summary?.resolved > 0 && <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-ok bg-ok/10 border border-ok/25 rounded-full px-2.5 py-1"><Icon name="check" className="w-3 h-3" />{num(summary.resolved)} resolved</span>}
         {summary?.ignored > 0 && <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-muted bg-surface2 border border-line rounded-full px-2.5 py-1"><Icon name="ban" className="w-3 h-3" />{num(summary.ignored)} ignored</span>}
         {!isSuper && (
-          <label className="inline-flex items-center gap-2 pl-1 pr-1 text-[12.5px] font-semibold text-dim cursor-pointer select-none" title="Select all forms on this page">
-            <input type="checkbox" className="w-4 h-4 accent-[rgb(var(--c-accent))] cursor-pointer" checked={allOnPage}
-              ref={(el) => { if (el) el.indeterminate = !allOnPage && someOnPage; }} onChange={toggleAll} />
-            Select all
-          </label>
+          <span className="inline-flex items-center rounded-lg border border-line bg-surface">
+            <label className="inline-flex items-center gap-2 pl-2.5 pr-2 py-1.5 text-[12.5px] font-semibold text-dim cursor-pointer select-none" title="Select every form on this page">
+              <input type="checkbox" className="w-4 h-4 accent-[rgb(var(--c-accent))] cursor-pointer" checked={allOnPage}
+                ref={(el) => { if (el) el.indeterminate = !allOnPage && someOnPage; }} onChange={toggleAll} />
+              Select all
+            </label>
+            <Menu trigger={<button type="button" className="h-8 w-7 grid place-items-center border-l border-line text-muted hover:text-ink" title="More ways to select"><Icon name="chevronDown" className="w-3.5 h-3.5" /></button>}>
+              <MenuLabel>Select</MenuLabel>
+              <MenuItem onClick={() => { if (!allOnPage) toggleAll(); }}>This page <span className="ml-auto text-xs text-muted">{data.rows.length} form{data.rows.length === 1 ? "" : "s"}</span></MenuItem>
+              <MenuItem onClick={selectAllMatching}>All forms matching the filters <span className="ml-auto text-xs text-muted">{num(data.filtered)}</span></MenuItem>
+              <MenuItem onClick={invertOnPage}>Invert selection on this page</MenuItem>
+              <MenuItem onClick={clearSel}>Clear selection</MenuItem>
+            </Menu>
+          </span>
         )}
         <div className="relative">
           <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -711,20 +758,56 @@ export default function FormValidationAudit() {
         <span className="inline-flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded lgd-be" />Backend — validation on the server (API)</span>
       </div>
 
-      {/* bulk action bar */}
+      {/* bulk action bar — one form or many: the per-form actions applied to the whole selection */}
       {!isSuper && picked.size > 0 && (
-        <div className="flex items-center gap-3 px-3 py-2.5 mb-3.5 rounded-xl border border-brand/25 bg-brand/8">
+        <div className="flex items-center gap-3 flex-wrap px-3 py-2.5 mb-3.5 rounded-xl border border-brand/25 bg-brand/8">
           <span className="text-[13px] font-bold text-ink">
             {selForms.length} form{selForms.length > 1 ? "s" : ""} selected
             <span className="text-muted font-medium"> · {selFields} field{selFields !== 1 ? "s" : ""}</span>
           </span>
-          <div className="ml-auto flex items-center gap-2">
+          {offPageIds.length > 0 && <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-surface2 border border-line text-dim">{selOnPage.length} on this page · {offPageIds.length} on other page{offPageIds.length === 1 ? "" : "s"}</span>}
+          {picked.size < data.filtered && (
+            <span className="inline-flex items-center gap-2 text-[12px]">
+              {!allOnPage && data.rows.length > selOnPage.length && <button type="button" onClick={toggleAll} className="text-brand font-semibold underline underline-offset-2 hover:opacity-80">Select all {data.rows.length} on this page</button>}
+              <button type="button" onClick={selectAllMatching} disabled={selectingAll} className="text-brand font-semibold underline underline-offset-2 hover:opacity-80 disabled:opacity-50">{selectingAll ? "Selecting…" : `Select all ${num(data.filtered)} forms`}</button>
+            </span>
+          )}
+          {picked.size >= data.filtered && data.filtered > data.rows.length && <span className="text-[12px] text-ok font-semibold">All {num(data.filtered)} forms selected</span>}
+          <span className="inline-flex items-center gap-1.5">
+            {selBy.open.length > 0 && <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-surface2 border border-line text-dim">● {selBy.open.length} open</span>}
+            {selBy.resolved.length > 0 && <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-ok/10 text-ok">✓ {selBy.resolved.length} resolved</span>}
+            {selBy.ignored.length > 0 && <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-surface2 border border-line text-muted">⊘ {selBy.ignored.length} ignored</span>}
+          </span>
+          <div className="ml-auto flex items-center gap-1.5 flex-wrap">
             <button onClick={clearSel} className="px-2.5 py-1.5 rounded-lg bg-surface border border-line text-dim text-xs font-semibold hover:text-ink">Clear</button>
-            <button onClick={() => genAiPrompt(selForms)} className="px-3 py-1.5 rounded-lg bg-surface border border-brand/40 text-brand text-xs font-bold inline-flex items-center gap-1.5 hover:bg-brand/10">
-              <Bulb className="w-3.5 h-3.5" /> AI fix prompt
+            <span className="w-px h-6 bg-line mx-0.5" />
+            <button onClick={() => bulkStatus(toResolve, "resolved")} disabled={!toResolve.length} title={toResolve.length ? `Mark ${toResolve.length} form${toResolve.length === 1 ? "" : "s"} as resolved — validation added` : "Every selected form is already resolved"}
+              className="px-3 py-1.5 rounded-lg bg-surface border border-ok/40 text-ok text-xs font-bold inline-flex items-center gap-1.5 hover:bg-ok/10 disabled:opacity-40 disabled:cursor-not-allowed">
+              <Icon name="check" className="w-3.5 h-3.5" /> Mark resolved{selForms.length > 1 && <span className="font-semibold opacity-75">({toResolve.length})</span>}
             </button>
+            <button onClick={() => bulkStatus(toIgnore, "ignored")} disabled={!toIgnore.length} title={toIgnore.length ? `Ignore ${toIgnore.length} form${toIgnore.length === 1 ? "" : "s"} — excluded from future scans` : "Every selected form is already ignored"}
+              className="px-3 py-1.5 rounded-lg bg-surface border border-line text-dim text-xs font-bold inline-flex items-center gap-1.5 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed">
+              <Icon name="ban" className="w-3.5 h-3.5" /> Ignore / skip{selForms.length > 1 && <span className="font-semibold opacity-75">({toIgnore.length})</span>}
+            </button>
+            {toReopen.length > 0 && (
+              <button onClick={() => bulkStatus(toReopen, "open")} title={`Reopen ${toReopen.length} resolved or ignored form${toReopen.length === 1 ? "" : "s"}`}
+                className="px-3 py-1.5 rounded-lg bg-surface border border-line text-dim text-xs font-bold inline-flex items-center gap-1.5 hover:text-ink">
+                <Icon name="refresh" className="w-3.5 h-3.5" /> Reopen{selForms.length > 1 && <span className="font-semibold opacity-75">({toReopen.length})</span>}
+              </button>
+            )}
+            <span className="w-px h-6 bg-line mx-0.5" />
+            <button onClick={() => genAiPrompt(selForms)} className="px-3 py-1.5 rounded-lg bg-surface border border-brand/40 text-brand text-xs font-bold inline-flex items-center gap-1.5 hover:bg-brand/10">
+              <Bulb className="w-3.5 h-3.5" /> AI fix prompt{selForms.length > 1 && <span className="font-semibold opacity-75">({selForms.length})</span>}
+            </button>
+            <Menu trigger={<button className="px-3 py-1.5 rounded-lg bg-surface border border-line text-dim text-xs font-bold inline-flex items-center gap-1.5 hover:text-ink" title="Export only the selected forms"><Icon name="download" className="w-3.5 h-3.5" /> Export <Icon name="chevronDown" className="w-3 h-3" /></button>}>
+              <MenuLabel>Export the {selForms.length} selected form{selForms.length === 1 ? "" : "s"} as</MenuLabel>
+              <MenuItem onClick={() => exportSelected("pdf")}><Icon name="printer" className="w-4 h-4" /> PDF document</MenuItem>
+              <MenuItem onClick={() => exportSelected("xlsx")}><Icon name="download" className="w-4 h-4" /> Excel workbook</MenuItem>
+              <MenuItem onClick={() => exportSelected("csv")}><Icon name="file" className="w-4 h-4" /> CSV file</MenuItem>
+            </Menu>
+            <span className="w-px h-6 bg-line mx-0.5" />
             <button onClick={() => askDelete(selForms)} className="px-3 py-1.5 rounded-lg bg-danger text-white text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-105">
-              <Icon name="trash" className="w-3.5 h-3.5" /> Delete selected
+              <Icon name="trash" className="w-3.5 h-3.5" /> Delete selected{selForms.length > 1 && <span className="font-semibold opacity-90">({selForms.length})</span>}
             </button>
           </div>
         </div>
@@ -886,12 +969,13 @@ export default function FormValidationAudit() {
               </p>
             </div>
             <div className="max-h-40 overflow-auto rounded-lg border border-line bg-bg p-2.5 text-sm">
-              {confirm.forms.map((f) => (
+              {confirm.forms.filter((f) => !f.offPage).map((f) => (
                 <div key={f.id} className="flex justify-between gap-3 py-0.5">
                   <span className="text-ink font-medium truncate">{f.formName}</span>
                   <span className="text-muted text-xs shrink-0">{f.fieldCount || f.fields.length} fields</span>
                 </div>
               ))}
+              {confirm.forms.some((f) => f.offPage) && <div className="py-0.5 text-muted text-xs">… and {confirm.forms.filter((f) => f.offPage).length} form{confirm.forms.filter((f) => f.offPage).length === 1 ? "" : "s"} selected on other pages</div>}
             </div>
             <div className="flex justify-end gap-2.5 pt-1">
               <button onClick={() => setConfirm(null)} className="px-4 py-2 rounded-lg bg-surface2 border border-line text-dim text-sm font-semibold hover:text-ink">Cancel</button>
