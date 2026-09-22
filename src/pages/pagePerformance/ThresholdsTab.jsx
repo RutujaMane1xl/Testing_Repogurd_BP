@@ -60,6 +60,32 @@ const RULE_MEANS = {
 };
 const LEVEL_LEGEND = [["Healthy — under every limit", "bg-ok"], ["Warning — keep an eye on it", "bg-warn"], ["Slow — look into it soon", "bg-[#ea580c]"], ["Critical — act now", "bg-danger"]];
 
+// Units, spelled out: a suffix inside every box, a badge next to the metric
+// name, and an "over 2 seconds" line under each threshold that follows what
+// is typed. Display only — the values are the same numbers as before.
+const UNIT_BADGE = { s: "seconds", "%": "% of opens" };
+const METRIC_BADGE = { degradation: "% slower" };
+const LEVEL_HEAD = [["warning", "Warning", "amber when over this", "text-warn"], ["slow", "Slow", "orange when over this", "text-[#ea580c]"], ["critical", "Critical", "red when over this", "text-danger"]];
+const RULE_UNIT = { windowMinutes: "min", consecutiveMinutes: "min in a row", warningMinutes: "min in a row", minLoads: "opens", resolveMinutes: "min in a row", cooldownMinutes: "min", escalationMinutes: "min" };
+/** "over 2 seconds" · "over 0.8 s = 800 ms" · "over 5 of 100 opens" · "2× as slow as usual" — or nothing while the box is empty / not a number. */
+function overLine(metric, unit, raw) {
+  const v = Number(raw);
+  if (raw === "" || !Number.isFinite(v)) return "";
+  if (metric === "degradation") return `${(Math.round((1 + v / 100) * 10) / 10)}× as slow as usual`;
+  if (unit === "%") return `over ${v} of 100 opens`;
+  if (v > 0 && v < 1) return `over ${v} s = ${Math.round(v * 1000)} ms`;
+  return `over ${v} second${v === 1 ? "" : "s"}`;
+}
+/** A number box with its unit inside it (the same .input styling, the unit as a suffix). */
+function UnitInput({ value, onChange, unit, width = "w-20", inputMode = "decimal", maxLength = 8 }) {
+  return (
+    <span className="inline-flex items-stretch rounded-lg border border-line bg-bg focus-within:border-brand/60 focus-within:ring-2 focus-within:ring-brand/20 transition overflow-hidden">
+      <input className={`input ${width} rounded-none border-0 bg-transparent text-right focus:ring-0 focus:border-0`} value={value} onChange={onChange} inputMode={inputMode} maxLength={maxLength} />
+      <span className="inline-flex items-center px-2.5 border-l border-line bg-surface2 text-[12px] font-semibold text-dim whitespace-nowrap select-none">{unit}</span>
+    </span>
+  );
+}
+
 // Global thresholds and detection rules — what every organization and page
 // inherits — plus the change log. Organization and page overrides live on
 // their own rows (Settings tab / Edit page).
@@ -119,7 +145,7 @@ export default function ThresholdsTab({ ctx }) {
     <div className="space-y-4">
       <div className="grid lg:grid-cols-5 gap-3 sm:gap-4">
         <Card className="lg:col-span-3" pad={false}>
-          <div className="px-5 pt-4"><SectionTitle title="Thresholds — global defaults" sub='Every level is "greater than". An organization (Settings tab) or a page (Edit page) may override any single value.'
+          <div className="px-5 pt-4"><SectionTitle title="Thresholds — global defaults" sub='Every level starts above its value ("greater than"). Time rows are in seconds, the last two in percent. An organization (Settings tab) or a page (Edit page) may override any single value.'
             right={<button type="button" className="btn-ghost text-xs whitespace-nowrap" onClick={() => openGuide("load")} title="What every metric means and how it is measured"><Icon name="info" className="w-3.5 h-3.5 text-brand" /> How these are measured</button>} /></div>
           {/* how this page works — three steps, the one sentence that matters, the colour legend */}
           <div className="mx-5 mb-3 p-3.5 rounded-xl border border-brand/30 bg-brand/5">
@@ -137,14 +163,15 @@ export default function ThresholdsTab({ ctx }) {
             </div>
           </div>
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead><tr><th className="th">Metric</th><th className="th">Warning</th><th className="th">Slow</th><th className="th">Critical</th><th className="th">Applies to</th></tr></thead>
+            <thead><tr><th className="th">Metric</th>{LEVEL_HEAD.map(([k, l, sub, c]) => <th key={k} className={`th ${c}`}>{l}<span className="block normal-case tracking-normal font-medium text-[10.5px] text-muted">{sub}</span></th>)}<th className="th">Applies to</th></tr></thead>
             <tbody>
               {METRICS.map(([m, label, unit, applies]) => (
                 <tr key={m} className="border-t border-line align-top">
-                  <td className="cell text-dim">{label} <span className="text-muted">({unit})</span> <button type="button" onClick={() => openGuide(GUIDE_ID[m])} title={`What "${label}" means and how it is measured`} className="inline-grid place-items-center w-4 h-4 rounded-full bg-brand/15 text-brand text-[9.5px] font-extrabold align-[1px] hover:bg-brand/25">i</button>
+                  <td className="cell text-dim">{label} <span className="inline-flex items-center px-1.5 py-px rounded bg-brand/15 text-brand text-[10.5px] font-bold align-[1px]">{METRIC_BADGE[m] || UNIT_BADGE[unit] || unit}</span> <button type="button" onClick={() => openGuide(GUIDE_ID[m])} title={`What "${label}" means and how it is measured`} className="inline-grid place-items-center w-4 h-4 rounded-full bg-brand/15 text-brand text-[9.5px] font-extrabold align-[1px] hover:bg-brand/25">i</button>
                     {METRIC_NOTE[m] && <p className="text-[11.5px] text-muted leading-snug mt-1 max-w-[380px]">{METRIC_NOTE[m]}</p>}
                     {errors[m] && <p className="text-danger text-[11px] mt-1">{errors[m]}</p>}</td>
-                  {LEVELS.map((l) => <td key={l} className="cell"><input className="input w-24" value={form.thresholds[m][l]} onChange={(e) => setTh(m, l, e.target.value)} inputMode="decimal" maxLength={8} /></td>)}
+                  {LEVELS.map((l) => <td key={l} className="cell"><UnitInput value={form.thresholds[m][l]} onChange={(e) => setTh(m, l, e.target.value)} unit={unit} />
+                    <span className={`block text-[11px] mt-1 ${l === "warning" ? "text-warn" : l === "slow" ? "text-[#ea580c]" : "text-danger"}`}>{overLine(m, unit, form.thresholds[m][l])}</span></td>)}
                   <td className="cell text-muted text-xs leading-snug"><b className="block text-dim font-semibold">{APPLIES_PLAIN(form)[m][0]}</b>{APPLIES_PLAIN(form)[m][1]}{["pageLoad", "ttfb", "lcp", "api", "db"].includes(m) && <span className="block">({applies})</span>}</td>
                 </tr>
               ))}
@@ -157,7 +184,8 @@ export default function ThresholdsTab({ ctx }) {
           <div className="space-y-3">
             {RULES.map(([k, label, hint]) => <Field key={k} label={label} error={errors[k]}
               hint={<>{hint}<span className="block text-dim mt-0.5"><B>Means:</B> {RULE_MEANS[k](form)}</span></>}>
-              <input className="input w-32" value={form.rules[k]} onChange={(e) => setRule(k, e.target.value)} inputMode="numeric" maxLength={5} /></Field>)}
+              <span className="inline-flex items-center gap-2"><UnitInput value={form.rules[k]} onChange={(e) => setRule(k, e.target.value)} unit={RULE_UNIT[k] || ""} inputMode="numeric" maxLength={5} />
+                {k === "escalationMinutes" && Number(form.rules[k]) >= 60 && Number(form.rules[k]) % 60 === 0 && <span className="text-[11.5px] text-muted">= {Number(form.rules[k]) / 60} hour{Number(form.rules[k]) === 60 ? "" : "s"}</span>}</span></Field>)}
             <label className="flex items-center gap-2 text-sm text-dim flex-wrap"><input type="checkbox" checked={!!form.rules.recoveryEmail} onChange={(e) => setRule("recoveryEmail", e.target.checked)} /> Send a recovery notification when the page returns below the threshold <span className="text-[11px] text-muted">— the "fast again" email; untick for alerts only</span></label>
           </div>
           <div className="mt-4 p-3 rounded-lg border border-line font-mono text-[12px] text-dim whitespace-pre-wrap">IF P95 page load &gt; {form.thresholds.pageLoad.critical || "?"} s FOR {form.rules.consecutiveMinutes || "?"} min AND loads ≥ {form.rules.minLoads || "?"}   (one organization × page)

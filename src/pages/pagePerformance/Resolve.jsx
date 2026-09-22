@@ -4,15 +4,16 @@ import { Modal, Spinner, useToast } from "../../components/ui.jsx";
 import { Icon } from "../../components/icons.jsx";
 import { fmtN } from "./shared.jsx";
 
-// Page Performance — "How to resolve" and the AI fix prompt.
+// Page Performance — "How to resolve" and the fix prompt (written by
+// RepoGuard itself; an AI key only polishes the wording).
 //
 //   <ResolveCell>   the one-line suggestion a page row carries (`row.resolve`,
 //                   from services/pagePerf/resolve.js): what to do, why, and
-//                   the AI fix prompt button.
+//                   the fix prompt button.
 //   useAiPrompt()   state + actions for the prompt: POST /pages/ai-prompt for
 //                   one page or many, copy, download, open claude.ai.
 //   <AiPromptModal> the window that shows the generated Markdown — the same
-//                   layout as the Form Validation Audit's AI fix prompt.
+//                   layout as the Form Validation Audit's fix prompt.
 //
 // Suggestions only: nothing here edits code or changes what is measured.
 
@@ -60,9 +61,9 @@ export function ResolveCell({ row, onOpen, onPrompt }) {
         {r.why && <p className="text-[11px] text-muted leading-snug mt-0.5"><span className="text-dim font-semibold">Why:</span> {r.why}</p>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px]">
           {r.kind !== "ok" && (
-            <button type="button" onClick={stop(onPrompt)} title="Write the whole fix request for this page — copy it into Claude"
+            <button type="button" onClick={stop(onPrompt)} title="Writes the whole fix request for this page — copy it into Claude or any assistant. No AI key needed."
               className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-brand/40 text-brand font-bold hover:bg-brand/10">
-              <Bulb className="w-3 h-3" /> AI fix prompt
+              <Bulb className="w-3 h-3" /> Fix prompt
             </button>
           )}
           <button type="button" onClick={stop(() => onOpen(null))} className="text-brand font-semibold hover:underline">Open page →</button>
@@ -73,17 +74,18 @@ export function ResolveCell({ row, onOpen, onPrompt }) {
   );
 }
 
-/** The AI fix prompt: state and actions (generate for one page or many, copy, download). */
+/** The fix prompt: state and actions (generate for one page or many, copy, download). */
 export function useAiPrompt({ orgParam, period, compare }) {
   const toast = useToast();
   const [ai, setAi] = useState(null); // { loading, title } | { markdown, refined, filename, title, pages, period } | { error, title }
-  const generate = async (pages) => {
+  const generate = async (pages, { onlyProblems = false } = {}) => {
     const routes = pages.map((p) => (typeof p === "string" ? p : p.route));
     const title = pages.length === 1 ? (typeof pages[0] === "string" ? pages[0] : `${pages[0].name} · ${pages[0].route}`) : `${pages.length} pages`;
     setAi({ loading: true, title });
     try {
-      const res = await api.post("/page-performance/pages/ai-prompt" + qs({ period, compare, organization: orgParam }), { routes });
-      setAi({ loading: false, title: res.pages?.length === 1 ? `${res.pages[0].name} · ${res.pages[0].route}` : title, markdown: res.markdown || "", refined: !!res.refined, filename: res.filename || "page-speed-fixes.md", pages: res.pages || [], period: res.period });
+      const res = await api.post("/page-performance/pages/ai-prompt" + qs({ period, compare, organization: orgParam }), { routes, ...(onlyProblems ? { onlyProblems: true } : {}) });
+      const got = res.pages || [];
+      setAi({ loading: false, title: got.length === 1 ? `${got[0].name} · ${got[0].route}` : got.length ? `${got.length} pages` : title, markdown: res.markdown || "", refined: !!res.refined, refinedBy: res.refinedBy || "", filename: res.filename || "page-speed-fixes.md", pages: got, skipped: res.skipped || [], period: res.period });
     } catch (e) { setAi({ loading: false, title, error: e.message }); }
   };
   const copy = async () => {
@@ -105,7 +107,7 @@ export function AiPromptModal({ prompt }) {
   const { ai, copy, download, close } = prompt;
   const loads = ai?.pages?.reduce((s, p) => s + (p.loads || 0), 0);
   return (
-    <Modal open={!!ai} onClose={close} size="xl" title="AI fix prompt"
+    <Modal open={!!ai} onClose={close} size="xl" title="Fix prompt"
       footer={ai && !ai.loading && !ai.error ? (
         <>
           <span className="mr-auto text-[11.5px] text-muted self-center">{ai.pages?.length > 1 ? "One document: the rules once at the top, then one section per page." : "Suggestion only — nothing is sent anywhere until you paste it."}</span>
@@ -118,19 +120,30 @@ export function AiPromptModal({ prompt }) {
         </>
       ) : null}>
       {ai && (ai.loading ? (
-        <div className="py-10 flex flex-col items-center gap-3 text-muted"><Spinner /><span className="text-sm">Generating the fix prompt for {ai.title}…</span></div>
+        <div className="py-10 flex flex-col items-center gap-3 text-muted"><Spinner /><span className="text-sm">Writing the fix prompt for {ai.title}…</span></div>
       ) : ai.error ? (
         <p className="text-sm text-danger py-4">Could not generate the prompt: {ai.error}</p>
+      ) : !ai.markdown && ai.skipped?.length ? (
+        <div className="py-6 text-center">
+          <p className="text-[15px] font-bold text-ink">Nothing to fix</p>
+          <p className="text-[12.5px] text-dim mt-1">{ai.skipped.length === 1 ? "The selected page is" : `All ${ai.skipped.length} selected pages are`} within every limit, so no prompt was written.</p>
+          <p className="text-[12px] text-muted mt-2">{ai.skipped.map((p) => `${p.name} — ${p.reason}`).join(" · ")}</p>
+        </div>
       ) : (
         <div className="space-y-3">
           <div className="flex items-center gap-2 flex-wrap text-xs">
             <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-brand/10 text-brand font-semibold"><Bulb className="w-3.5 h-3.5" /> {ai.title}</span>
-            <span className="text-muted">{ai.refined ? "Refined by AI" : "Generated locally — AI not applied"}</span>
+            {ai.refined
+              ? <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-brand/10 text-brand font-semibold">✦ Written by RepoGuard · wording polished by your AI{ai.refinedBy ? ` (${ai.refinedBy})` : ""}</span>
+              : <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-ok/10 text-ok font-semibold">✓ Written by RepoGuard — no AI needed</span>}
             {ai.period && <span className="text-muted">· Period: {PERIOD[ai.period.key] || ai.period.key}{loads != null ? ` · ${fmtN(loads)} page load${loads === 1 ? "" : "s"}` : ""}</span>}
           </div>
+          {ai.skipped?.length > 0 && <p className="text-[12px] text-dim rounded-lg border border-line bg-surface2 px-3 py-2">Left out — nothing to fix: {ai.skipped.map((p) => `${p.name} (${p.reason})`).join(", ")}.</p>}
           <div className="flex items-start gap-2 text-[12px] text-muted rounded-lg bg-surface2 border border-line px-3 py-2">
             <Icon name="shield" className="w-3.5 h-3.5 mt-0.5 text-ok shrink-0" />
-            Suggestion only — this prompt does not change your code, and its rules forbid altering business logic. It contains the page's figures, API calls and database commands from RepoGuard; no source code is included.
+            <span>Built from this page's own figures, API calls and database commands. It is a <b className="text-ink font-semibold">suggestion only</b> — it does not change your code, and its rules forbid altering business logic. No source code is included.
+              <span className="block text-dim mt-0.5">{ai.refined ? "An AI polished the wording; the content is the same either way." : "Connecting an AI key in Settings → AI is optional: it only polishes the wording. The content is the same either way."}</span>
+            </span>
           </div>
           <div className="grid sm:grid-cols-3 gap-2 text-[12px]">
             {[["1 · Copy prompt", "The whole text below goes to your clipboard."], ["2 · Open Claude", "claude.ai — or Claude Code in the project folder, which can then read the files itself."], ["3 · Paste and send", "Add “here is the code” and attach or open the files named under Tasks."]].map(([h, d]) => (

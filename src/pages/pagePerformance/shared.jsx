@@ -213,15 +213,24 @@ export const thresholdLines = (t) => t ? [
 ] : [];
 
 /** A tiny P95 sparkline (SVG, 88×24) for table rows. */
-export function Spark({ points, color }) {
+export function Spark({ points, color, bucket }) {
   const pts = (points || []).filter((p) => p.p95 != null);
-  if (pts.length < 2) return <span className="text-[11px] text-muted">{pts.length === 1 ? "1 bucket" : "—"}</span>;
+  // one slot of the line is an hour (Today / 24 h) or a day (longer periods); the line needs opens in at least two
+  const slot = bucket === "day" ? "day" : bucket === "hour" ? "hour" : "slot", on = bucket === "day" ? "on" : "in";
+  if (!pts.length) return <span className="text-[11px] text-muted">No opens in this period</span>;
+  if (pts.length === 1) return (
+    <span className="inline-flex items-center gap-2" title={`The trend line needs opens in at least two ${slot}s of the period; this page was opened ${on} one ${slot} only.`}>
+      <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color, boxShadow: `0 0 0 3px ${color}30` }} />
+      <span className="text-[11px] leading-tight text-dim">No trend yet<span className="block text-[10.5px] text-muted">opened {on} 1 {slot} only — the line needs 2+</span></span>
+    </span>
+  );
   const W = 88, H = 24, max = Math.max(1, ...pts.map((p) => p.p95));
   const x = (i) => (i / (pts.length - 1)) * (W - 2) + 1, y = (v) => H - 2 - (v / max) * (H - 4);
   const d = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.p95).toFixed(1)}`).join(" ");
   const last = pts[pts.length - 1];
   return (
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" aria-hidden="true">
+      <title>{`Slowest 5 of 100 (P95) per ${slot} over the period — ${pts.length} ${slot}s with opens`}</title>
       <path d={`${d} L${x(pts.length - 1).toFixed(1)} ${H - 1} L1 ${H - 1} Z`} fill={color} opacity=".12" />
       <path d={d} fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={x(pts.length - 1)} cy={y(last.p95)} r="2.2" fill={color} />

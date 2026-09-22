@@ -14,7 +14,8 @@ import { Menu, MenuLabel, EmptyState, Skeleton } from "./ui.jsx";
  *    full filtered set (not just the visible page).
  *
  * columns: [{ key, header, sortable?, render?(row), exportValue?(row), sortValue?(row),
- *             className?, headerClassName?, hideable? }]
+ *             className?, headerClassName?, hideable?,
+ *             headerSub? (a small second line under the header), exportHeader? (the export's title; default `header`) }]
  */
 export default function DataTable({
   columns, rows = [], loading = false, getId = (r) => r._id ?? r.id,
@@ -181,7 +182,7 @@ export default function DataTable({
     } catch { return pageRows; }
   };
   const rowsToMatrix = (data) => data.map((r) => visibleCols.map((c) => String(cellText(c, r) ?? "")));
-  const headers = () => visibleCols.map((c) => c.header);
+  const headers = () => visibleCols.map((c) => c.exportHeader || c.header);
   const download = (name, type, content) => {
     const url = URL.createObjectURL(new Blob([content], { type }));
     const a = document.createElement("a"); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
@@ -310,6 +311,7 @@ export default function DataTable({
                       className={`group inline-flex items-center gap-1.5 ${activeSort ? "text-brand font-semibold" : ""} ${c.sortable ? "hover:text-ink" : "cursor-default"}`}>
                       {c.header} <SortIcon c={c} />
                     </button>
+                    {c.headerSub && <span className="block normal-case tracking-normal font-medium text-[10.5px] text-muted mt-0.5">{c.headerSub}</span>}
                   </th>
                 );
               })}

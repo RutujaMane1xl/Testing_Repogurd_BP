@@ -77,7 +77,7 @@ function summaryText(s, { title, md }) {
   return L.join("\n");
 }
 
-/** The Problem summary window. `prompt` is the Pages tab's useAiPrompt() — the AI fix prompt opens on top. */
+/** The Problem summary window. `prompt` is the Pages tab's useAiPrompt() — the fix prompt opens on top. */
 export function ProblemSummaryModal({ open, onClose, ctx, prompt }) {
   const { orgParam, org, period, live, openPage, isAll } = ctx;
   const { organizations } = useAuth();
@@ -123,7 +123,7 @@ export function ProblemSummaryModal({ open, onClose, ctx, prompt }) {
             Copy summary
           </button>
           <button onClick={download} className="btn-ghost inline-flex items-center gap-2"><Icon name="download" className="w-4 h-4" /> Download .md</button>
-          {s.problem.length > 0 && <button onClick={promptAll} className="btn-primary inline-flex items-center gap-2"><Bulb className="w-4 h-4" /> AI fix prompt for the {n(s.problem.length, "page")}</button>}
+          {s.problem.length > 0 && <button onClick={promptAll} className="btn-primary inline-flex items-center gap-2"><Bulb className="w-4 h-4" /> Fix prompt for the {n(s.problem.length, "page")}</button>}
         </>
       ) : null}>
       {error ? <p className="text-sm text-danger py-4">{error}</p> : !s ? (
@@ -163,7 +163,7 @@ export function ProblemSummaryModal({ open, onClose, ctx, prompt }) {
                     <p className="text-[12px] text-dim leading-snug mt-1"><span className="text-ok font-bold">Do:</span> {p.resolve.action}</p>
                   </div>
                   <div className="flex gap-1.5 flex-wrap sm:justify-end">
-                    <button type="button" onClick={() => prompt.generate([p])} className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-brand/40 text-brand text-[11px] font-bold hover:bg-brand/10"><Bulb className="w-3 h-3" /> AI fix prompt</button>
+                    <button type="button" onClick={() => prompt.generate([p])} className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-brand/40 text-brand text-[11px] font-bold hover:bg-brand/10"><Bulb className="w-3 h-3" /> Fix prompt</button>
                     <button type="button" onClick={() => go(p.route)} className="inline-flex items-center h-6 px-2 rounded-md border border-line text-dim text-[11px] font-semibold hover:text-ink">Open page →</button>
                   </div>
                 </div>

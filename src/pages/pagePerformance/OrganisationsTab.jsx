@@ -12,12 +12,13 @@ export default function OrganisationsTab({ ctx }) {
   const { period, orgParam, selectOrg, openPage, live } = ctx;
   const [status, setStatus] = useState("");
   const [counts, setCounts] = useState(null);
+  const [bucket, setBucket] = useState(""); // one slot of the trend line ("hour" | "day"), from the response
   const [thresholds, setThresholds] = useState(null);
   useEffect(() => { api.get("/page-performance/settings").then((s) => setThresholds(s.global.thresholds)).catch(() => {}); }, []);
 
   const fetcher = useCallback(({ page, pageSize, sort, dir, q }) =>
     api.get("/page-performance/organizations" + qs({ page, pageSize, sort: sort || "p95", dir: dir || "desc", q, period, organization: orgParam, status }))
-      .then((r) => { setCounts(r.counts); return { ...r, rows: r.rows.map((row, i) => ({ ...row, sr: (r.page - 1) * r.pageSize + i + 1 })) }; }),
+      .then((r) => { setCounts(r.counts); setBucket(r.period?.bucket || ""); return { ...r, rows: r.rows.map((row, i) => ({ ...row, sr: (r.page - 1) * r.pageSize + i + 1 })) }; }),
   [period, orgParam, status]);
 
   const critical = thresholds?.pageLoad?.critical ?? 4;
@@ -29,11 +30,11 @@ export default function OrganisationsTab({ ctx }) {
         <span className="min-w-0"><span className="block text-ink font-medium truncate">{r.name}</span><span className="block text-[11px] text-muted truncate">{[r.plan, r.timezone, r.profile].filter(Boolean).join(" · ") || "—"}</span></span>
       </span>
     ) },
-    { key: "spark", header: "Trend", sortable: false, exportValue: (r) => (r.spark || []).map((p) => p.p95).join(" "), render: (r) => <Spark points={r.spark} color={STATUS[r.status]?.color || "rgb(var(--c-accent))"} /> },
+    { key: "spark", header: "Trend", headerSub: bucket ? `P95 per ${bucket}` : "", sortable: false, exportValue: (r) => (r.spark || []).map((p) => p.p95).join(" "), render: (r) => <Spark points={r.spark} color={STATUS[r.status]?.color || "rgb(var(--c-accent))"} bucket={bucket} /> },
     { key: "loads", header: "Page loads", headerTitle: METRIC_HELP.loads, sortable: true, className: "text-right tabular-nums", render: (r) => <span>{fmtN(r.loads)}<span className="block text-[11px] text-muted">{fmtN(r.users)} user{r.users === 1 ? "" : "s"}</span></span> },
-    { key: "avg", header: "Avg load", headerTitle: METRIC_HELP.avg, sortable: true, className: "text-right tabular-nums", render: (r) => <span className="text-dim">{fmtS(r.avg)}</span> },
-    { key: "p95", header: "P95", headerTitle: METRIC_HELP.p95, sortable: true, className: "text-right tabular-nums", render: (r) => <Meter value={r.p95} critical={critical} status={r.status} /> },
-    { key: "p99", header: "P99", headerTitle: METRIC_HELP.p99, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{fmtS(r.p99)}</span> },
+    { key: "avg", header: "Average open", exportHeader: "Average open (Avg load)", headerSub: "Avg load", headerTitle: METRIC_HELP.avg, sortable: true, className: "text-right tabular-nums", render: (r) => <span className="text-dim">{fmtS(r.avg)}</span> },
+    { key: "p95", header: "Slowest 5 of 100", exportHeader: "Slowest 5 of 100 (P95)", headerSub: "P95 · alerts use this", headerTitle: METRIC_HELP.p95, sortable: true, className: "text-right tabular-nums", render: (r) => <Meter value={r.p95} critical={critical} status={r.status} /> },
+    { key: "p99", header: "Slowest 1 of 100", exportHeader: "Slowest 1 of 100 (P99)", headerSub: "P99 · the worst opens", headerTitle: METRIC_HELP.p99, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{fmtS(r.p99)}</span> },
     { key: "errorRate", header: "Errors", headerTitle: METRIC_HELP.errorRate, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className={r.errorRate > 0 ? "text-danger font-semibold" : "text-muted"}>{fmtPct(r.errorRate)}</span> },
     { key: "slowest", header: "Slowest page", sortable: false, exportValue: (r) => r.slowest ? `${r.slowest.route} (${fmtS(r.slowest.p95)})` : "", render: (r) => r.slowest ? (
       <button type="button" className="text-left" onClick={(e) => { e.stopPropagation(); selectOrg(r.organization); openPage(r.slowest.route); }} title="Open this page for the organization">

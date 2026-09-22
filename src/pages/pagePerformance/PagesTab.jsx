@@ -7,6 +7,7 @@ import FilterSelect from "../../components/FilterSelect.jsx";
 import { StatusBadge, STATUS, METRIC_HELP, Spark, Meter, StatusChips, ago, fmtS, fmtN, fmtDT, fmtPct } from "./shared.jsx";
 import { ResolveCell, resolveText, detailAnchor, useAiPrompt, AiPromptModal, Bulb } from "./Resolve.jsx";
 import { ProblemSummaryModal } from "./ProblemSummary.jsx";
+import { LoadTimeInfo, LoadTimeHelpModal, waitedMs, fmtWaited } from "./LoadTimeHelp.jsx";
 
 const TYPES = [{ value: "", label: "All page types" }, ...["dashboard", "list", "detail", "report", "form", "settings", "other"].map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))];
 const MEASURED = [{ value: "1", label: "Pages with loads" }, { value: "", label: "Every page" }];
@@ -18,24 +19,26 @@ const TYPE_ICON = { dashboard: "dashboard", list: "columns", detail: "file", rep
 // monitoring or sets the page's own thresholds. Status chips above the table
 // count the whole scope and filter it; each row carries a P95 sparkline and
 // a meter against the critical threshold. "How to resolve" says what to do
-// about each page, and the AI fix prompt (one row, or the selected rows)
+// about each page, and the fix prompt (one row, or the selected rows)
 // writes the whole fix request to copy into Claude (Resolve.jsx).
 export default function PagesTab({ ctx }) {
   const { orgParam, period, compare, openPage, pagesStatus, live } = ctx;
   const toast = useToast();
   const prompt = useAiPrompt({ orgParam, period, compare });
   const [summary, setSummary] = useState(false); // the Problem summary window
+  const [help, setHelp] = useState(null); // the row whose load times are explained ("How this is worked out")
   const [filters, setFilters] = useState({ status: pagesStatus || "", type: "", measured: "1" }); // status: the chip clicked on the Overview, if any
   const [editing, setEditing] = useState(null); // page row being edited
   const [reloadKey, setReloadKey] = useState(0);
   const [counts, setCounts] = useState(null);
+  const [bucket, setBucket] = useState(""); // "hour" | "day" — one slot of the trend line, from the response
   const [thresholds, setThresholds] = useState(null);
 
   useEffect(() => { api.get("/page-performance/settings").then((s) => setThresholds(s.global.thresholds)).catch(() => {}); }, []);
 
   const fetcher = useCallback(({ page, pageSize, sort, dir, q }) =>
     api.get("/page-performance/pages" + qs({ page, pageSize, sort: sort || "p95", dir: dir || "desc", q, period, organization: orgParam, status: filters.status, type: filters.type, measured: filters.measured }))
-      .then((r) => { setCounts(r.counts); return { ...r, rows: r.rows.map((row, i) => ({ ...row, sr: (r.page - 1) * r.pageSize + i + 1 })) }; }),
+      .then((r) => { setCounts(r.counts); setBucket(r.period?.bucket || ""); return { ...r, rows: r.rows.map((row, i) => ({ ...row, sr: (r.page - 1) * r.pageSize + i + 1 })) }; }),
   [orgParam, period, filters]);
 
   const critical = (r) => r.thresholds?.pageLoad?.critical ?? thresholds?.pageLoad?.critical ?? 4;
@@ -47,16 +50,17 @@ export default function PagesTab({ ctx }) {
         <span className="min-w-0"><span className="block text-ink font-medium truncate">{r.name}</span><span className="block text-[11px] font-mono text-muted truncate">{r.route}</span></span>
       </span>
     ) },
-    { key: "spark", header: "Trend", sortable: false, exportValue: (r) => (r.spark || []).map((p) => p.p95).join(" "), render: (r) => <Spark points={r.spark} color={STATUS[r.status]?.color || "rgb(var(--c-accent))"} /> },
-    { key: "loads", header: "Page loads", headerTitle: METRIC_HELP.loads, sortable: true, className: "text-right tabular-nums", render: (r) => <span>{fmtN(r.loads)}<span className="block text-[11px] text-muted">{fmtN(r.users)} user{r.users === 1 ? "" : "s"}</span></span> },
-    { key: "avg", header: "Avg load", headerTitle: METRIC_HELP.avg, sortable: true, className: "text-right tabular-nums", render: (r) => <span className="text-dim">{fmtS(r.avg)}</span> },
-    { key: "p50", header: "P50", headerTitle: METRIC_HELP.p50, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{fmtS(r.p50)}</span> },
-    { key: "p95", header: "P95", headerTitle: METRIC_HELP.p95, sortable: true, className: "text-right tabular-nums", render: (r) => <Meter value={r.p95} critical={critical(r)} status={r.status} /> },
-    { key: "p99", header: "P99", headerTitle: METRIC_HELP.p99, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{fmtS(r.p99)}</span> },
+    { key: "spark", header: "Trend", headerSub: bucket ? `P95 per ${bucket} · needs opens in 2+ ${bucket}s` : "P95 over the period", sortable: false, exportValue: (r) => (r.spark || []).map((p) => p.p95).join(" "), render: (r) => <Spark points={r.spark} color={STATUS[r.status]?.color || "rgb(var(--c-accent))"} bucket={bucket} /> },
+    { key: "loads", header: "Page loads", headerSub: "opens · users · time waited", headerTitle: METRIC_HELP.loads, sortable: true, className: "text-right tabular-nums", render: (r) => <span>{fmtN(r.loads)}<span className="block text-[11px] text-muted">{fmtN(r.users)} user{r.users === 1 ? "" : "s"}</span>
+      {waitedMs(r) != null && <span className="inline-flex items-center gap-1 mt-1 text-[11px] text-dim bg-surface2 border border-line rounded-md px-1.5 py-px whitespace-nowrap" title="All the opens' load times added together (average × opens)">⏱ <b className="text-ink font-semibold">{fmtWaited(waitedMs(r))}</b> waited in total</span>}</span> },
+    { key: "avg", header: "Average open", exportHeader: "Average open (Avg load)", headerSub: "Avg load · all opens ÷ opens", headerTitle: METRIC_HELP.avg, sortable: true, className: "text-right tabular-nums", render: (r) => <span className="text-dim">{fmtS(r.avg)}</span> },
+    { key: "p50", header: "Typical open", exportHeader: "Typical open (P50)", headerSub: "P50 · half were faster", headerTitle: METRIC_HELP.p50, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{fmtS(r.p50)}</span> },
+    { key: "p95", header: "Slowest 5 of 100", exportHeader: "Slowest 5 of 100 (P95)", headerSub: "P95 · alerts use this", headerTitle: METRIC_HELP.p95, sortable: true, className: "text-right tabular-nums", render: (r) => <span className="inline-flex items-start gap-0.5"><Meter value={r.p95} critical={critical(r)} status={r.status} /><LoadTimeInfo onClick={() => setHelp(r)} /></span> },
+    { key: "p99", header: "Slowest 1 of 100", exportHeader: "Slowest 1 of 100 (P99)", headerSub: "P99 · the worst opens", headerTitle: METRIC_HELP.p99, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{fmtS(r.p99)}</span> },
     { key: "ttfbAvg", header: "TTFB", headerTitle: "Time to first byte on full page loads (browser refresh): how long the server took to start answering.", sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{r.ttfbAvg ? fmtS(r.ttfbAvg) : "—"}</span> },
     { key: "lcpP75", header: "LCP", headerTitle: "Largest contentful paint on full page loads: when the biggest visible element appeared (75 % of loads were faster).", sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className="text-dim">{r.lcpP75 ? fmtS(r.lcpP75) : "—"}</span> },
     { key: "errorRate", header: "Errors", headerTitle: METRIC_HELP.errorRate, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className={r.errorRate > 0 ? "text-danger font-semibold" : "text-muted"}>{fmtPct(r.errorRate)}</span> },
-    { key: "resolve", header: "How to resolve", headerTitle: "What to do about the page, worked out from its own figures for the period — the reason under it. AI fix prompt writes the whole fix request to copy into Claude.", sortable: false, hideable: true,
+    { key: "resolve", header: "How to resolve", headerTitle: "What to do about the page, worked out from its own figures for the period — the reason under it. Fix prompt writes the whole fix request to copy into Claude.", sortable: false, hideable: true,
       exportValue: (r) => resolveText(r.resolve), render: (r) => <ResolveCell row={r} onOpen={(anchor) => { detailAnchor.id = anchor; openPage(r.route); }} onPrompt={() => prompt.generate([r])} /> },
     { key: "lastAt", header: "Last accessed", headerTitle: "When this page was last opened in the period.", sortable: true, hideable: true, exportValue: (r) => r.lastAt ? fmtDT(r.lastAt) : "", render: (r) => <span className="text-muted text-xs whitespace-nowrap" title={r.lastAt ? fmtDT(r.lastAt) : ""}>{ago(r.lastAt)}</span> },
     { key: "status", header: "Status", headerTitle: "Healthy · Warning · Slow · Critical — from the page's P95 (and TTFB, LCP, errors) against the thresholds.", sortable: true, render: (r) => <span className="inline-flex items-center gap-1.5"><StatusBadge status={r.status} />{!r.monitoring && <Badge tone="slate">Paused</Badge>}</span> },
@@ -83,9 +87,9 @@ export default function PagesTab({ ctx }) {
         searchPlaceholder="Search page name or URL…" toolbar={toolbar} initialSort={{ key: "p95", dir: "desc" }} pageSize={25} getId={(r) => r.route}
         onRowClick={(r) => openPage(r.route)}
         selectable bulkActions={(routes) => (
-          <button onClick={() => prompt.generate(routes)} title="One fix request for every selected page — copy it into Claude"
+          <button onClick={() => prompt.generate(routes, { onlyProblems: true })} title="One fix request for the selected pages that have a problem — healthy pages are left out. No AI key needed."
             className="px-3 py-1 rounded-lg bg-surface border border-brand/40 text-brand text-xs font-bold inline-flex items-center gap-1.5 hover:bg-brand/10">
-            <Bulb className="w-3.5 h-3.5" /> AI fix prompt ({routes.length})
+            <Bulb className="w-3.5 h-3.5" /> Fix prompt ({routes.length})
           </button>
         )}
         rowActions={(r) => (
@@ -97,6 +101,7 @@ export default function PagesTab({ ctx }) {
         emptyIcon="📈" emptyTitle="No records found" emptyHint="Page loads appear here as users open RepoGuard's pages." />
       <EditPageModal page={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); toast.success("Page updated successfully."); }} />
       <ProblemSummaryModal open={summary} onClose={() => setSummary(false)} ctx={ctx} prompt={prompt} />
+      <LoadTimeHelpModal row={help} period={period} onClose={() => setHelp(null)} />
       <AiPromptModal prompt={prompt} />
     </>
   );

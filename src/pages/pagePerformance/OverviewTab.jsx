@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "../../api.js";
 import { Card, Spinner } from "../../components/ui.jsx";
 import { Icon } from "../../components/icons.jsx";
+import { useAuth } from "../../auth.jsx";
 import DataTable from "../../components/DataTable.jsx";
 import FilterSelect from "../../components/FilterSelect.jsx";
 import { Tile, Delta, LineChart, Legend, SectionTitle, StatusBadge, ToneBadge, METRIC_HELP, ALERT_TYPE, Spark, Meter, OrgAvatar, ago, fmtS, fmtN, fmtDT, fmtPct, incNo, thresholdLines, STATUS } from "./shared.jsx";
@@ -68,23 +69,108 @@ export default function OverviewTab({ ctx }) {
           <SectionTitle title="Slowest pages" sub="By P95 loading time in this period · click a row to open the page" right={<button className="btn-subtle text-xs" onClick={() => openPages("")}>All pages →</button>} />
           <SlowestPages ctx={ctx} thresholds={data.thresholds} />
         </div>
-        {isAll ? <OrganizationsPanel ctx={ctx} /> : (
-          <Card>
-            <SectionTitle title="This period" sub="Errors and web vitals across the organization's pages" />
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <dt className="text-muted">Loads with a failed request</dt><dd className="text-ink tabular-nums">{fmtPct(t.errorRate)}</dd>
-              <dt className="text-muted">Users</dt><dd className="text-ink tabular-nums">{fmtN(t.users)}</dd>
-              <dt className="text-muted">Pages measured</dt><dd className="text-ink tabular-nums">{fmtN(t.pages)}</dd>
-              <dt className="text-muted">Open incidents</dt><dd className="text-ink tabular-nums">{fmtN(t.openIncidents)}</dd>
-            </dl>
-          </Card>
-        )}
+        {isAll ? <OrganizationsPanel ctx={ctx} /> : <AtAGlance ctx={ctx} t={t} th={data.thresholds} />}
       </div>
+
+      {/* what is recorded — moved here from Settings & Recipients (22/09/2026); the retention figure comes from this tab's own response */}
+      <Card>
+        <div className="flex items-start gap-3 mb-4">
+          <span className="w-8 h-8 rounded-lg grid place-items-center bg-ok/15 text-ok shrink-0"><Icon name="shield" className="w-4 h-4" /></span>
+          <div><h3 className="font-semibold text-ink text-sm">What is recorded</h3><p className="text-[11.5px] text-muted mt-0.5">And what never is — for every page open, for every user, in every organization</p></div>
+          <button type="button" onClick={() => goTab("settings")} className="ml-auto text-[11.5px] font-semibold text-brand hover:underline whitespace-nowrap">Retention &amp; recipients in Settings →</button>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">Recorded per page load</p>
+            <ul className="space-y-1.5">
+              {["Organization, page and the selected project scope", "Timings — load, TTFB, FCP, LCP, CLS, INP", "The page's API calls: duration, the API's own time and database time, HTTP status", "Browser and device type", "The user — hashed per day, never identified"].map((x) => (
+                <li key={x} className="flex gap-2 text-[12.5px] text-dim leading-snug"><Icon name="check" className="w-3.5 h-3.5 text-ok shrink-0 mt-0.5" />{x}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">Never recorded</p>
+            <ul className="space-y-1.5">
+              {["Passwords and tokens", "Query strings and form values", "File contents and findings", "The email address of a visitor"].map((x) => (
+                <li key={x} className="flex gap-2 text-[12.5px] text-dim leading-snug"><Icon name="x" className="w-3.5 h-3.5 text-danger shrink-0 mt-0.5" />{x}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5 mt-4 pt-3 border-t border-line">
+          {[`Raw loads · ${data.period.retentionDays || 30} days`, "Daily history · 13 months", "Sent after the page renders · batched · never blocks a page", "Every row carries its organization · reads scoped by the tenant plugin"].map((x) => (
+            <span key={x} className="inline-flex items-center rounded-full border border-line bg-surface2 px-2.5 py-0.5 text-[11px] font-medium text-dim">{x}</span>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }
 
 /** Pages measured, the status share as a bar with clickable counts, and the headline counts. */
+const PERIOD_LABEL = { today: "Today", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days", custom: "Custom range" };
+
+/**
+ * "At a glance" — the single-organization card (the all-organizations view
+ * has the Organizations panel in this spot): four quick counts for the
+ * period, each with its plain meaning, the limit or total it is measured
+ * against, a colour chip and a link to the detail. The four figures come
+ * from the Overview response; when incidents are open, the newest one is
+ * read from GET /incidents?open=1 (one row) so the line can name it.
+ */
+function AtAGlance({ ctx, t, th }) {
+  const { org, orgParam, period, goTab, openPages, openIncident, live } = ctx;
+  const { organizations } = useAuth();
+  const orgName = (organizations || []).find((o) => String(o._id) === String(org))?.name || "";
+  const [newest, setNewest] = useState(null); // the newest open incident, when there is one
+  useEffect(() => {
+    if (!t.openIncidents) { setNewest(null); return; }
+    let alive = true;
+    api.get("/page-performance/incidents" + qs({ page: 1, pageSize: 1, open: "1", sort: "startedAt", dir: "desc", organization: orgParam })).then((r) => alive && setNewest(r.rows?.[0] || null)).catch(() => {});
+    return () => { alive = false; };
+  }, [t.openIncidents, orgParam, live]);
+  const errLimit = th?.errorRate?.warning ?? 2, errOver = (t.errorRate || 0) > errLimit;
+  const per100 = t.errorRate ? Math.round(t.errorRate) : 0;
+  const sev = { warning: "Warning", slow: "Slow", critical: "Critical" };
+  const rows = [
+    { icon: errOver ? "x" : "check", tone: errOver ? "warn" : "ok", label: "Opens with a failed request", value: fmtPct(t.errorRate), chip: errOver ? ["over the limit", "warn"] : ["fine", "ok"],
+      meaning: t.errorRate ? <>Page opens where at least one request to the server failed (error 500, no reply…). <b className="text-dim font-semibold">About {per100 || "fewer than 1"} of every 100 opens</b> · limit {errLimit} of 100.</> : <>No open had a failed request in this period · limit {errLimit} of 100.</>,
+      link: errOver ? ["See which pages →", () => openPages("")] : null },
+    { icon: "users", tone: "brand", label: "People who opened pages", value: fmtN(t.users), meaning: "Different users in the period — counted, never identified." },
+    { icon: "columns", tone: "slate", label: "Pages opened", value: <>{fmtN(t.pages)} <span className="text-[12px] text-muted font-semibold">/ {fmtN(t.pagesTotal)}</span></>,
+      meaning: <>Pages with at least one open in the period, out of the <b className="text-dim font-semibold">{fmtN(t.pagesTotal)}</b> pages RepoGuard has. The others were not visited.</>, link: ["All pages →", () => openPages("")] },
+    { icon: t.openIncidents ? "alert" : "check", tone: t.openIncidents ? "danger" : "ok", label: "Open incidents", value: fmtN(t.openIncidents), chip: t.openIncidents ? ["act now", "danger"] : ["all clear", "ok"],
+      meaning: t.openIncidents
+        ? <>Slow-page incidents still open right now — the alert recipients have been emailed.{newest ? <> <b className="text-dim font-semibold">{fmtN(t.openIncidents)} open: {newest.pageName || newest.route} · {sev[newest.severity] || newest.severity} since {fmtDT(newest.startedAt)}.</b></> : null}</>
+        : <>Slow-page incidents still open right now — the ones that send emails. <b className="text-dim font-semibold">0 = nothing is being alerted on.</b></>,
+      link: t.openIncidents ? [newest ? "Open the incident →" : "Incidents →", () => (newest ? openIncident(newest._id) : goTab("incidents"))] : ["Incidents →", () => goTab("incidents")] },
+  ];
+  const ICON_BG = { warn: "bg-warn/15 text-warn", ok: "bg-ok/15 text-ok", brand: "bg-brand/15 text-brand", slate: "bg-surface2 text-dim", danger: "bg-danger/15 text-danger" };
+  const CHIP = { warn: "bg-warn/15 text-warn", ok: "bg-ok/15 text-ok", danger: "bg-danger/15 text-danger" };
+  return (
+    <Card>
+      <SectionTitle title={`At a glance · ${PERIOD_LABEL[period] || period}${orgName ? ` · ${orgName}` : ""}`} sub="Four quick counts for the period — the details are one click away" />
+      <div>
+        {rows.map((r) => (
+          <div key={r.label} className="grid grid-cols-[34px_1fr_auto] gap-2.5 items-center py-2.5 border-t border-line first:border-t-0">
+            <span className={`w-[34px] h-[34px] rounded-lg grid place-items-center ${ICON_BG[r.tone]}`}><Icon name={r.icon} className="w-4 h-4" /></span>
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-semibold text-ink">{r.label}</p>
+              <p className="text-[11.5px] text-muted leading-snug mt-px">{r.meaning}</p>
+              {r.link && <button type="button" onClick={r.link[1]} className="text-[11px] font-semibold text-brand hover:underline mt-0.5">{r.link[0]}</button>}
+            </div>
+            <div className="text-right">
+              <p className="text-[20px] font-extrabold leading-tight text-ink tabular-nums">{r.value}</p>
+              {r.chip && <span className={`inline-flex items-center text-[10.5px] font-bold px-1.5 py-px rounded mt-1 ${CHIP[r.chip[1]]}`}>{r.chip[0]}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-muted mt-2 pt-2 border-t border-line">Counts follow the period and organization filters above · updates live</p>
+    </Card>
+  );
+}
+
 function HealthStrip({ t, th, isAll, goTab, openPages }) {
   const measured = t.pages || 0;
   const segs = [["healthy", t.healthy], ["warning", t.warning], ["slow", t.slow], ["critical", t.critical]];
@@ -193,18 +279,19 @@ function RecentAlerts({ ctx }) {
 function SlowestPages({ ctx, thresholds }) {
   const { orgParam, period, openPage, live } = ctx;
   const [status, setStatus] = useState("");
+  const [bucket, setBucket] = useState(""); // one slot of the trend line ("hour" | "day"), from the response
   const fetcher = useCallback(({ page, pageSize, sort, dir, q }) =>
     api.get("/page-performance/pages" + qs({ page, pageSize, sort: sort || "p95", dir: dir || "desc", q, period, organization: orgParam, status, measured: "1" }))
-      .then((r) => ({ ...r, rows: r.rows.map((row, i) => ({ ...row, sr: (r.page - 1) * r.pageSize + i + 1 })) })),
+      .then((r) => { setBucket(r.period?.bucket || ""); return { ...r, rows: r.rows.map((row, i) => ({ ...row, sr: (r.page - 1) * r.pageSize + i + 1 })) }; }),
   [period, orgParam, status]);
   const critical = (r) => r.thresholds?.pageLoad?.critical ?? thresholds?.pageLoad?.critical ?? 4;
   const columns = [
     { key: "sr", header: "SR. No.", sortable: false, render: (r) => <span className="text-muted">{r.sr}</span> },
     { key: "name", header: "Page", sortable: true, render: (r) => <span className="min-w-0"><span className="block text-ink font-medium truncate">{r.name}</span><span className="block text-[11px] font-mono text-muted truncate">{r.route}</span></span> },
-    { key: "spark", header: "Trend", sortable: false, exportValue: (r) => (r.spark || []).map((p) => p.p95).join(" "), render: (r) => <Spark points={r.spark} color={STATUS[r.status]?.color || "rgb(var(--c-accent))"} /> },
+    { key: "spark", header: "Trend", headerSub: bucket ? `P95 per ${bucket}` : "", sortable: false, exportValue: (r) => (r.spark || []).map((p) => p.p95).join(" "), render: (r) => <Spark points={r.spark} color={STATUS[r.status]?.color || "rgb(var(--c-accent))"} bucket={bucket} /> },
     { key: "loads", header: "Page loads", headerTitle: METRIC_HELP.loads, sortable: true, className: "text-right tabular-nums", render: (r) => fmtN(r.loads) },
-    { key: "avg", header: "Avg load", headerTitle: METRIC_HELP.avg, sortable: true, className: "text-right tabular-nums", render: (r) => <span className="text-dim">{fmtS(r.avg)}</span> },
-    { key: "p95", header: "P95", headerTitle: METRIC_HELP.p95, sortable: true, className: "text-right tabular-nums", render: (r) => <Meter value={r.p95} critical={critical(r)} status={r.status} /> },
+    { key: "avg", header: "Average open", exportHeader: "Average open (Avg load)", headerSub: "Avg load", headerTitle: METRIC_HELP.avg, sortable: true, className: "text-right tabular-nums", render: (r) => <span className="text-dim">{fmtS(r.avg)}</span> },
+    { key: "p95", header: "Slowest 5 of 100", exportHeader: "Slowest 5 of 100 (P95)", headerSub: "P95 · alerts use this", headerTitle: METRIC_HELP.p95, sortable: true, className: "text-right tabular-nums", render: (r) => <Meter value={r.p95} critical={critical(r)} status={r.status} /> },
     { key: "errorRate", header: "Errors", headerTitle: METRIC_HELP.errorRate, sortable: true, className: "text-right tabular-nums", hideable: true, render: (r) => <span className={r.errorRate > 0 ? "text-danger font-semibold" : "text-muted"}>{fmtPct(r.errorRate)}</span> },
     { key: "lastAt", header: "Last accessed", headerTitle: "When this page was last opened in the period.", sortable: true, hideable: true, exportValue: (r) => (r.lastAt ? fmtDT(r.lastAt) : ""), render: (r) => <span className="text-muted text-xs whitespace-nowrap" title={r.lastAt ? fmtDT(r.lastAt) : ""}>{ago(r.lastAt)}</span> },
     { key: "status", header: "Status", sortable: true, render: (r) => <StatusBadge status={r.status} /> },

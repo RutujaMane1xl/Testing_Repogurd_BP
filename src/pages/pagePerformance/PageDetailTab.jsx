@@ -7,6 +7,19 @@ import FilterSelect from "../../components/FilterSelect.jsx";
 import { Tile, Delta, LineChart, Legend, Bars, SectionTitle, StatusBadge, ToneBadge, METRIC_HELP, INCIDENT_STATUS, ALERT_TYPE, SEVERITY_LABEL, fmtS, fmtSec, fmtN, fmtDT, fmtPct, incNo, thresholdLines } from "./shared.jsx";
 import { EditPageModal } from "./PagesTab.jsx";
 import { detailAnchor, useAiPrompt, AiPromptModal, Bulb } from "./Resolve.jsx";
+import { LoadTimeInfo, LoadTimeHelpModal } from "./LoadTimeHelp.jsx";
+
+/** Why the page has its colour, in one clause: the P95 against its limit, or the failed requests / full-reload figures when those are what crossed a limit. */
+function colourReason(now, t, status) {
+  const p95s = now.p95 != null ? now.p95 / 1000 : null, p95Over = p95s != null && p95s > t.pageLoad.warning, errOver = now.errorRate > t.errorRate.warning;
+  const limit = status === "critical" ? t.pageLoad.critical : status === "slow" ? t.pageLoad.slow : t.pageLoad.warning;
+  if (status === "healthy") return `comes from the ${fmtS(now.p95)} being under the ${fmtSec(t.pageLoad.warning)} limit${now.errorRate ? ` (${fmtPct(now.errorRate)} of opens had a failed request — under the ${t.errorRate.warning} % limit)` : ""}`;
+  if (p95Over) return `comes from the ${fmtS(now.p95)} being over the ${fmtSec(limit)} limit${errOver ? ` (and ${fmtPct(now.errorRate)} of opens had a failed request)` : ""}`;
+  if (errOver) return `comes from ${fmtPct(now.errorRate)} of opens having a failed request (limit ${t.errorRate.warning} %) — the loading time itself is within the limit`;
+  return "comes from the first-byte or main-content time on full reloads being over its limit — the loading time itself is within the limit";
+}
+/** The plain meaning under a tile's number (the compare delta follows it). */
+const Plain = ({ children }) => <span className="block text-[11px] text-dim leading-snug mb-1 [&_b]:text-ink [&_b]:font-semibold">{children}</span>;
 
 // One page, one scope: figures against the compare period, the timeline with
 // incident band and backend restarts, where the time goes, the API calls and
@@ -20,6 +33,7 @@ export default function PageDetailTab({ ctx, route }) {
   const [editing, setEditing] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const prompt = useAiPrompt({ orgParam, period, compare });
+  const [help, setHelp] = useState(false); // "How this is worked out" — the load-time figures explained
 
   // A filter or page change reloads with the spinner; the live tick quietly.
   useEffect(() => {
@@ -56,20 +70,31 @@ export default function PageDetailTab({ ctx, route }) {
         </div>
         <div className="flex gap-2">
           <button className="btn-ghost text-xs" onClick={() => openGuide("load")} title="What every figure means and how it is measured"><Icon name="info" className="w-3.5 h-3.5 text-brand" /> How these are measured</button>
-          <button className="btn-ghost text-xs" onClick={() => prompt.generate([page])} title="Write the whole fix request for this page — copy it into Claude"><Bulb className="w-3.5 h-3.5 text-brand" /> AI fix prompt</button>
+          <button className="btn-ghost text-xs" onClick={() => prompt.generate([page])} title="Writes the whole fix request for this page — copy it into Claude or any assistant. No AI key needed."><Bulb className="w-3.5 h-3.5 text-brand" /> Fix prompt</button>
           <button className="btn-ghost text-xs" onClick={() => setEditing(page)}><Icon name="pencil" className="w-3.5 h-3.5" /> Edit page &amp; thresholds</button>
           {open && <button className="btn-danger text-xs" onClick={() => openIncident(open._id)}>{incNo(open.number)} · {SEVERITY_LABEL[open.severity]}</button>}
         </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
-        <Tile icon="activity" label="Page loads" title={METRIC_HELP.loads} value={fmtN(now.loads)} sub={`${fmtN(now.users)} users`} />
-        <Tile icon="activity" label="Average" title={METRIC_HELP.avg} value={fmtS(now.avg)} sub={<Delta now={now.avg} before={before.avg} />} />
-        <Tile icon="reports" label="P50" title={METRIC_HELP.p50} value={fmtS(now.p50)} sub={<Delta now={now.p50} before={before.p50} />} />
-        <Tile icon="reports" label="P75" title={METRIC_HELP.p75} value={fmtS(now.p75)} sub={<Delta now={now.p75} before={before.p75} />} />
-        <Tile icon="reports" label="P95" title={METRIC_HELP.p95} value={fmtS(now.p95)} tone={data.status} sub={<>threshold {fmtSec(t.pageLoad.warning)} / {fmtSec(t.pageLoad.slow)} / {fmtSec(t.pageLoad.critical)}<br /><Delta now={now.p95} before={before.p95} /></>} />
-        <Tile icon="reports" label="P99" title={METRIC_HELP.p99} value={fmtS(now.p99)} sub={<Delta now={now.p99} before={before.p99} />} />
+        <Tile icon="activity" label="Page loads" title={METRIC_HELP.loads} value={fmtN(now.loads)} sub={<Plain>{fmtN(now.users)} user{now.users === 1 ? "" : "s"} · <b>{fmtN(now.loads)} open{now.loads === 1 ? "" : "s"}</b>, each with its own stopwatch time</Plain>} />
+        <Tile icon="activity" label="Average open" title={METRIC_HELP.avg} value={fmtS(now.avg)} sub={<><Plain>the {fmtN(now.loads)} time{now.loads === 1 ? "" : "s"} <b>added up ÷ {fmtN(now.loads)}</b></Plain><Delta now={now.avg} before={before.avg} /></>} />
+        <Tile icon="reports" label="Typical open (P50)" title={METRIC_HELP.p50} value={fmtS(now.p50)} sub={<><Plain><b>half of the opens were faster</b> than this — what most users feel</Plain><Delta now={now.p50} before={before.p50} /></>} />
+        <Tile icon="reports" label="3 of 4 faster (P75)" title={METRIC_HELP.p75} value={fmtS(now.p75)} sub={<><Plain><b>3 of every 4 opens</b> finished within this</Plain><Delta now={now.p75} before={before.p75} /></>} />
+        <Tile icon="reports" label={<>Slowest 5 of 100 (P95) <LoadTimeInfo onClick={() => setHelp(true)} /></>} title={METRIC_HELP.p95} value={fmtS(now.p95)} tone={data.status} sub={<><Plain><b>95 of 100 opens within this</b> — alerts &amp; the colour use it · limit {fmtSec(t.pageLoad.warning)} / {fmtSec(t.pageLoad.slow)} / {fmtSec(t.pageLoad.critical)}</Plain><Delta now={now.p95} before={before.p95} /></>} />
+        <Tile icon="reports" label="Slowest 1 of 100 (P99)" title={METRIC_HELP.p99} value={fmtS(now.p99)} sub={<><Plain><b>the worst open</b> anyone had — 99 of 100 were within this</Plain><Delta now={now.p99} before={before.p99} /></>} />
       </div>
+      {/* the six figures read together, in plain words — and a warning when there are too few opens for them to mean much */}
+      {now.loads > 0 && (
+        <div className="grid lg:grid-cols-[1fr_auto] gap-3 items-center rounded-xl border border-brand/30 bg-brand/5 px-3.5 py-3">
+          <p className="text-[12.5px] text-dim leading-relaxed">
+            <b className="text-ink font-semibold">In plain words:</b> this page was opened <b className="text-ink">{fmtN(now.loads)} time{now.loads === 1 ? "" : "s"}</b> by {fmtN(now.users)} user{now.users === 1 ? "" : "s"} in the period. Put the {fmtN(now.loads)} open{now.loads === 1 ? "" : "s"} in a line from fastest to slowest: the middle one is <b className="text-ink">{fmtS(now.p50)}</b> (typical), 3 of 4 are within <b className="text-ink">{fmtS(now.p75)}</b>, 95 of 100 are within <b className="text-ink">{fmtS(now.p95)}</b>, and the slowest {now.loads >= 100 ? "1 of 100 is over" : "is"} <b className="text-ink">{fmtS(now.p99)}</b>. Adding the times up and dividing by {fmtN(now.loads)} gives the average, <b className="text-ink">{fmtS(now.avg)}</b>{now.avg != null && now.p50 != null && now.avg > now.p50 * 1.3 ? " — pulled up by the few slow opens, which is why it is higher than the typical open" : ""}.
+            {" "}The <b className="text-ink">{({ healthy: "Healthy", warning: "Warning", slow: "Slow", critical: "Critical" })[data.status] || data.status}</b> colour {colourReason(now, t, data.status)}.
+            {" "}<button type="button" onClick={() => setHelp(true)} className="text-brand font-semibold hover:underline">How this is worked out →</button>
+          </p>
+          {now.loads < 20 && <p className="text-[12px] text-warn bg-warn/10 border border-warn/35 rounded-lg px-2.5 py-2 max-w-[360px]">⚠ <b className="text-ink font-semibold">Only {fmtN(now.loads)} open{now.loads === 1 ? "" : "s"}</b> — with so few, "typical" and "slowest" are simply {now.loads === 1 ? "that one open" : "those opens"}. The figures start to mean something from about 20 opens.</p>}
+        </div>
+      )}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         <Tile icon="send" label="TTFB (full loads)" value={fmtS(now.ttfbAvg)} sub={vital(now.ttfbAvg, t.ttfb)} />
         <Tile icon="eye" label="FCP (full loads)" value={fmtS(now.fcpAvg)} sub="first paint" />
@@ -161,6 +186,7 @@ export default function PageDetailTab({ ctx, route }) {
       </div>
       <EditPageModal page={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); toast.success("Page updated successfully."); }} />
       <AiPromptModal prompt={prompt} />
+      <LoadTimeHelpModal row={help ? { name: page.name, route: page.route, loads: now.loads, users: now.users, avg: now.avg, p50: now.p50, p95: now.p95, p99: now.p99 } : null} period={period} onClose={() => setHelp(false)} />
     </div>
   );
 }

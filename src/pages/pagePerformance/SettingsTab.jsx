@@ -170,35 +170,8 @@ export default function SettingsTab({ ctx }) {
           </div>
         </Card>
 
-        <Card>
-          <div className="flex items-start gap-3 mb-4">
-            <span className="w-8 h-8 rounded-lg grid place-items-center bg-ok/15 text-ok shrink-0"><Icon name="shield" className="w-4 h-4" /></span>
-            <div><h3 className="font-semibold text-ink text-sm">What is recorded</h3><p className="text-[11.5px] text-muted mt-0.5">And what never is</p></div>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">Recorded per page load</p>
-              <ul className="space-y-1.5">
-                {["Organization, page and the selected project scope", "Timings — load, TTFB, FCP, LCP, CLS, INP", "The page's API calls: duration, the API's own time and database time, HTTP status", "Browser and device type", "The user — hashed per day, never identified"].map((t) => (
-                  <li key={t} className="flex gap-2 text-[12.5px] text-dim leading-snug"><Icon name="check" className="w-3.5 h-3.5 text-ok shrink-0 mt-0.5" />{t}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">Never recorded</p>
-              <ul className="space-y-1.5">
-                {["Passwords and tokens", "Query strings and form values", "File contents and findings", "The email address of a visitor"].map((t) => (
-                  <li key={t} className="flex gap-2 text-[12.5px] text-dim leading-snug"><Icon name="x" className="w-3.5 h-3.5 text-danger shrink-0 mt-0.5" />{t}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5 mt-4 pt-3 border-t border-line">
-            {[`Raw loads · ${data.global.retentionDays} days`, "Daily history · 13 months", "Sent after the page renders · batched · never blocks a page", "Every row carries its organization · reads scoped by the tenant plugin"].map((t) => (
-              <span key={t} className="inline-flex items-center rounded-full border border-line bg-surface2 px-2.5 py-0.5 text-[11px] font-medium text-dim">{t}</span>
-            ))}
-          </div>
-        </Card>
+        {/* "What is recorded" lives on the Overview (moved 22/09/2026) */}
+        <p className="text-[11.5px] text-muted px-1">What is recorded and what never is → <button type="button" onClick={() => ctx?.goTab?.("overview")} className="text-brand font-semibold hover:underline">Overview</button></p>
       </div>
 
       <div className="space-y-4">
