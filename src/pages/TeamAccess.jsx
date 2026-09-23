@@ -189,12 +189,11 @@ export default function TeamAccess() {
     <thead><tr>${EXPORT_HEADERS.map((h) => `<th style="background:#eee;text-align:left">${h}</th>`).join("")}</tr></thead>
     <tbody>${toMatrix(rows).map((r) => `<tr>${r.map((c) => `<td>${String(c).replace(/</g, "&lt;")}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   const exportExcel = async () => download("collaborators.xls", "application/vnd.ms-excel", tableHTML(await getExportRows()));
+  // Built as DOM nodes in the print window (see utils/safeHtml.js) — same table,
+  // but a collaborator's name or note can never be read as markup.
   const printOrPdf = async () => {
     const rows = await getExportRows();
-    const w = window.open("", "_blank");
-    if (!w) return;
-    w.document.write(`<html><head><title>Collaborators</title></head><body><h3>Collaborators</h3>${tableHTML(rows)}</body></html>`);
-    w.document.close(); w.focus(); setTimeout(() => w.print(), 250);
+    printTable("Collaborators", EXPORT_HEADERS, toMatrix(rows));
   };
 
   const byLevel = useMemo(() => {

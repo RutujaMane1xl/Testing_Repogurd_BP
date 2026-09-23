@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons.jsx";
 import { Menu, MenuLabel, EmptyState, Skeleton } from "./ui.jsx";
+import { printTable } from "../utils/safeHtml.js";
 
 /**
  * Universal data table — supports two modes:
@@ -197,12 +198,11 @@ export default function DataTable({
     <thead><tr>${headers().map((h) => `<th style="background:#eee;text-align:left">${h}</th>`).join("")}</tr></thead>
     <tbody>${rowsToMatrix(data).map((r) => `<tr>${r.map((c) => `<td>${String(c).replace(/</g, "&lt;")}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   const exportExcel = async () => download(`${exportName}.xls`, "application/vnd.ms-excel", tableHTML(await getExportRows()));
+  // The same table as the .xls export, built as DOM nodes in the print window:
+  // every cell goes in through textContent, so a value is never read as markup.
   const printOrPdf = async (title) => {
     const data = await getExportRows();
-    const w = window.open("", "_blank");
-    if (!w) return;
-    w.document.write(`<html><head><title>${title}</title></head><body><h3>${title}</h3>${tableHTML(data)}</body></html>`);
-    w.document.close(); w.focus(); setTimeout(() => w.print(), 250);
+    printTable(title, headers(), rowsToMatrix(data));
   };
 
   const SortIcon = ({ c }) => {

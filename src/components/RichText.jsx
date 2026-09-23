@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons.jsx";
+import { setHtml } from "../utils/safeHtml.js";
 
 /* ---------------------------------------------------------------------------
  * Minimal rich-text editor — no dependency, on purpose (the frontend has three
@@ -62,13 +63,22 @@ export default function RichText({
 
   // Write the incoming value in only when it differs, so the caret is not reset
   // on every keystroke (a controlled contentEditable would otherwise jump).
+  // `written` remembers what we last put in or read out, so the value coming
+  // back from the parent after a keystroke is not written over the caret.
+  // setHtml() parses in an inert document and keeps only the tags the server's
+  // sanitiser keeps — the editor never parses a value as live HTML.
+  const written = useRef(null);
   useEffect(() => {
     const el = ref.current;
-    if (el && value !== el.innerHTML) el.innerHTML = value || "";
+    if (!el || value === written.current) return;
+    if (value === el.innerHTML) { written.current = value; return; }
+    setHtml(el, value || "");
+    written.current = value;
   }, [value]);
 
   const emit = () => {
     const html = ref.current?.innerHTML || "";
+    written.current = html;
     setBytes(new Blob([html]).size);
     onChange?.(html);
   };
@@ -167,11 +177,16 @@ export default function RichText({
  * Never pass a title or any other field through here.
  */
 export function RichTextView({ html, className = "" }) {
+  // The HTML is put in as filtered DOM nodes (utils/safeHtml.js) rather than
+  // handed to React as raw markup, so a field that escaped the server's
+  // sanitiser still cannot run.
+  const ref = useRef(null);
+  useEffect(() => { setHtml(ref.current, html || ""); }, [html]);
   if (!html) return null;
   return (
     <div className={`rt-body ${className}`} style={{ padding: 0, minHeight: 0 }}>
       <style>{EDITOR_STYLE}</style>
-      <div dangerouslySetInnerHTML={{ __html: html }} />
+      <div ref={ref} />
     </div>
   );
 }
