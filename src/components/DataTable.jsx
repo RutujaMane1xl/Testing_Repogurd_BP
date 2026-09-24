@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons.jsx";
 import { Menu, MenuLabel, EmptyState, Skeleton } from "./ui.jsx";
 import { printTable } from "../utils/safeHtml.js";
+import { stampedName } from "../utils/fileStamp.js";
 
 /**
  * Universal data table — supports two modes:
@@ -184,6 +185,8 @@ export default function DataTable({
   };
   const rowsToMatrix = (data) => data.map((r) => visibleCols.map((c) => String(cellText(c, r) ?? "")));
   const headers = () => visibleCols.map((c) => c.exportHeader || c.header);
+  // Stamped once per export, so the CSV, the Excel file and the printed title
+  // of a single click all carry the same moment rather than ticking apart.
   const download = (name, type, content) => {
     const url = URL.createObjectURL(new Blob([content], { type }));
     const a = document.createElement("a"); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
@@ -192,12 +195,12 @@ export default function DataTable({
     const esc = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     const data = await getExportRows();
     const csv = [headers(), ...rowsToMatrix(data)].map((r) => r.map(esc).join(",")).join("\n");
-    download(`${exportName}.csv`, "text/csv;charset=utf-8", csv);
+    download(`${stampedName(exportName)}.csv`, "text/csv;charset=utf-8", csv);
   };
   const tableHTML = (data) => `<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:12px">
     <thead><tr>${headers().map((h) => `<th style="background:#eee;text-align:left">${h}</th>`).join("")}</tr></thead>
     <tbody>${rowsToMatrix(data).map((r) => `<tr>${r.map((c) => `<td>${String(c).replace(/</g, "&lt;")}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-  const exportExcel = async () => download(`${exportName}.xls`, "application/vnd.ms-excel", tableHTML(await getExportRows()));
+  const exportExcel = async () => download(`${stampedName(exportName)}.xls`, "application/vnd.ms-excel", tableHTML(await getExportRows()));
   // The same table as the .xls export, built as DOM nodes in the print window:
   // every cell goes in through textContent, so a value is never read as markup.
   const printOrPdf = async (title) => {
@@ -269,8 +272,8 @@ export default function DataTable({
         }>
           <div className="menu-item" onClick={exportCSV}><Icon name="download" className="w-4 h-4" /> Export CSV</div>
           <div className="menu-item" onClick={exportExcel}><Icon name="download" className="w-4 h-4" /> Export Excel</div>
-          <div className="menu-item" onClick={() => printOrPdf(exportName)}><Icon name="printer" className="w-4 h-4" /> Export PDF</div>
-          <div className="menu-item" onClick={() => printOrPdf(exportName)}><Icon name="printer" className="w-4 h-4" /> Print</div>
+          <div className="menu-item" onClick={() => printOrPdf(stampedName(exportName))}><Icon name="printer" className="w-4 h-4" /> Export PDF</div>
+          <div className="menu-item" onClick={() => printOrPdf(stampedName(exportName))}><Icon name="printer" className="w-4 h-4" /> Print</div>
         </Menu>
       </div>
 

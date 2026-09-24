@@ -4,6 +4,7 @@ import { PageHeader, Spinner, Skeleton, Modal, useToast, useConfirm } from "../c
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import DbAdvisorSchedules from "../components/DbAdvisorSchedules.jsx";
+import RepoScanProgressModal from "../components/RepoScanProgressModal.jsx";
 import { useOrgFilter } from "../components/orgColumn.jsx";
 
 /* ---------------------------------------------------------------------------
@@ -53,6 +54,13 @@ export default function DatabaseAdvisor() {
   const [selected, setSelected] = useState(new Set());
   const [dropOpen, setDropOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
+  // The progress modal. `scanStatus` is the poll's own reply, kept so the modal
+  // can show it; the poll itself is unchanged. Closing the modal only hides it —
+  // the scan and its completion toast carry on regardless.
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanStatus, setScanStatus] = useState(null);
+  const [scanStartedAt, setScanStartedAt] = useState(null);
+  const [scanRepoList, setScanRepoList] = useState([]); // what was selected, for the progress list
   const [scanResult, setScanResult] = useState(null);
   const dropRef = useRef(null);
   const pollRef = useRef(null);
@@ -133,6 +141,7 @@ export default function DatabaseAdvisor() {
   const onScanProject = (v) => { setScanProject(v); setSelected(new Set()); };
   const poll = useCallback(() => {
     api.get("/db-advisor/status" + qs({ organization: orgParam })).then((s) => {
+      setScanStatus(s || null); // feeds the progress modal; nothing below changes
       if (s?.running) { pollRef.current = setTimeout(poll, 2500); }
       else {
         setScanning(false); setScanResult(s || null);
@@ -148,6 +157,12 @@ export default function DatabaseAdvisor() {
     try {
       await api.post("/db-advisor/rescan", { project: scanProject || undefined, repositories: [...selected] });
       setScanning(true); setScanResult(null);
+      // Open the progress modal on the same click. The repositories are captured
+      // now because the picker can be changed while the scan runs.
+      setScanRepoList(repos.filter((r) => selected.has(r._id)));
+      setScanStatus({ running: true, message: "Starting…", repos: 0 });
+      setScanStartedAt(Date.now());
+      setScanOpen(true);
       toast.success("Scan started", "Analysing the selected repositories; this may take a minute.");
       pollRef.current = setTimeout(poll, 2500);
     } catch (e) { toast.error("Scan failed", e.message); }
@@ -386,6 +401,20 @@ export default function DatabaseAdvisor() {
           </>
         )}
       </Modal>
+
+      <RepoScanProgressModal
+        open={scanOpen}
+        status={scanStatus}
+        repositories={scanRepoList}
+        startedAt={scanStartedAt}
+        verb="Analysing"
+        onClose={() => setScanOpen(false)}
+        onRetry={() => { setScanOpen(false); runScan(); }}
+        metrics={(s) => [
+          { label: "index suggestions", value: s.suggestions },
+          { label: "query findings", value: s.findings },
+        ]}
+      />
     </div>
   );
 }

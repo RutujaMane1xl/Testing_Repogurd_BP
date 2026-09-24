@@ -7,7 +7,7 @@ import { Icon } from "../components/icons.jsx";
 import DataTable from "../components/DataTable.jsx";
 import StatusPill from "../components/StatusPill.jsx";
 import FindingModal from "../components/FindingModal.jsx";
-import { severityLevel, SeverityTag, LEVEL } from "../lib/severity.jsx";
+import { severityLevel, severityLabel, SeverityTag, LEVEL } from "../lib/severity.jsx";
 
 // MUST stay identical to fingerprintOf() in Backend/src/services/suppression.js.
 //
@@ -125,6 +125,18 @@ export default function ScanDetail() {
     return c;
   }, [rows]);
 
+  // The same tally with Common Features taken out — a missing feature is status,
+  // not a Major defect, so it belongs on its own chip and nowhere else.
+  //
+  // Deliberately separate from `counts` above, which still describes the whole
+  // scan: the header card and the About Findings modal are unchanged by this.
+  // This one decides only which severity chips exist.
+  const defectCounts = useMemo(() => {
+    const c = { critical: 0, risk: 0, major: 0, minor: 0 };
+    rows.forEach((r) => { if (!r._feature) c[r._level.key]++; });
+    return c;
+  }, [rows]);
+
   // Chip counts. Each strip is counted with its OWN filter removed and every
   // other filter applied — the rule Bug History's facets use — so the chip you
   // click never zeroes its neighbours, and the other strip answers "how are
@@ -134,16 +146,19 @@ export default function ScanDetail() {
     const c = { critical: 0, risk: 0, major: 0, minor: 0, all: 0 };
     rows.forEach((r) => {
       if (!matchesStatus(r, statusFilter) || (featureFilter && !r._feature)) return;
-      c[r._level.key]++;
+      // "All" is every row, features included — the strip still has to account
+      // for the whole scan. Only the per-severity buckets skip them.
+      if (!r._feature) c[r._level.key]++;
       c.all++;
     });
     return c;
   }, [rows, statusFilter, featureFilter]);
-  // The Common Features toggle is its own filter, so it drops that one and
-  // keeps both severity and status.
+  // Severity and Common Features are now one choice — a row is a defect of some
+  // severity or it is a feature, never both — so this no longer intersects with
+  // the severity filter. It drops its own filter and keeps status.
   const chipFeatureCount = useMemo(
-    () => rows.filter((r) => r._feature && matchesStatus(r, statusFilter) && (!levelFilter || r._level.key === levelFilter)).length,
-    [rows, statusFilter, levelFilter]
+    () => rows.filter((r) => r._feature && matchesStatus(r, statusFilter)).length,
+    [rows, statusFilter]
   );
 
   // Status counts for the status strip, scoped by severity + the feature
@@ -151,7 +166,9 @@ export default function ScanDetail() {
   const statusCounts = useMemo(() => {
     const c = { open: 0, resolved: 0, ignored: 0, skipped: 0, implemented: 0, all: 0 };
     rows.forEach((r) => {
-      if ((levelFilter && r._level.key !== levelFilter) || (featureFilter && !r._feature)) return;
+      // A severity chip no longer holds features, so picking one drops them here
+      // too — otherwise the status strip would count rows the table is not showing.
+      if ((levelFilter && (r._feature || r._level.key !== levelFilter)) || (featureFilter && !r._feature)) return;
       c.all++;
       // A feature the scan actually found is Implemented, whatever anyone set
       // earlier — the code is the truth, so it is neither Open nor suppressed.
@@ -171,12 +188,14 @@ export default function ScanDetail() {
 
   const columns = [
     { key: "patternName", header: "Type", sortable: true,
-      render: (f) => (f._feature ? (
-        <span className="inline-flex items-center gap-2">
-          <Badge tone="blue">Common Feature</Badge>
-          <span className="text-ink">{f.patternName}</span>
-        </span>
-      ) : <Badge tone={patTone[f.severity]}>{f.patternName}</Badge>) },
+      // A feature row shows its name and nothing else: the Severity cell beside
+      // it already reads "Common Feature", so the badge that used to sit here
+      // said the same thing twice — 199 identical pills down the page. Ordinary
+      // findings keep their severity-toned badge. Display only; `sortValue` was
+      // never the badge, so sorting by Type still sorts by the name.
+      render: (f) => (f._feature
+        ? <span className="text-ink font-semibold">{f.patternName}</span>
+        : <Badge tone={patTone[f.severity]}>{f.patternName}</Badge>) },
     { key: "severity", header: "Severity", sortable: true,
       // Feature rows sort ABOVE every severity so they sit at the top of the
       // default (severity, desc) view — the whole point of putting them here.
@@ -186,7 +205,9 @@ export default function ScanDetail() {
       // Missing features rank above present ones: a feature that still needs
       // implementing is the actionable row, so it leads.
       sortValue: (f) => (f._feature ? LEVEL.critical.rank + (f._present ? 1 : 2) : f._level.rank),
-      exportValue: (f) => f._level.label,
+      // The export carries the same words the cell shows, so a spreadsheet can
+      // be filtered on "Common Feature" rather than a Major that never was one.
+      exportValue: (f) => severityLabel(f),
       render: (f) => <SeverityTag finding={f} /> },
     { key: "match", header: "Match", sortable: true, className: "font-mono text-xs break-all text-ink max-w-md",
       render: (f) => (f._feature
@@ -249,7 +270,9 @@ export default function ScanDetail() {
 
   // Rows shown in the table, filtered by the active severity AND status chips.
   // (Plain computation — must stay below the early returns, so no hook here.)
-  let visibleRows = levelFilter ? rows.filter((x) => x._level.key === levelFilter) : rows;
+  // A severity chip returns defects only — the features it used to sweep up are
+  // reachable from their own chip instead.
+  let visibleRows = levelFilter ? rows.filter((x) => !x._feature && x._level.key === levelFilter) : rows;
   if (featureFilter) visibleRows = visibleRows.filter((x) => x._feature);
   // Same predicate the status chips are counted with (matchesStatus, top of
   // file), so a chip's number is exactly the rows it shows.
@@ -277,7 +300,7 @@ export default function ScanDetail() {
           current status selection empties is dimmed and disabled instead, so the
           strip keeps its shape — never while it is the active chip, though, or
           it could not be clicked off. */}
-      {Object.values(LEVEL).reverse().map((l) => counts[l.key] > 0 && (
+      {Object.values(LEVEL).reverse().map((l) => defectCounts[l.key] > 0 && (
         <button key={l.key} disabled={!chipLevelCounts[l.key] && levelFilter !== l.key}
           onClick={() => setLevelFilter(levelFilter === l.key ? null : l.key)}
           className={dotCls(l.cls, levelFilter === l.key, !chipLevelCounts[l.key] && levelFilter !== l.key)}>

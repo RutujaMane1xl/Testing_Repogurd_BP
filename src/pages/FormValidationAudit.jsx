@@ -4,6 +4,7 @@ import { PageHeader, Spinner, EmptyState, Skeleton, Modal, useToast, useConfirm,
 import { Icon } from "../components/icons.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import FormAuditSchedules from "../components/FormAuditSchedules.jsx";
+import RepoScanProgressModal from "../components/RepoScanProgressModal.jsx";
 import { useOrgFilter, orgFilterOptions } from "../components/orgColumn.jsx";
 
 /* ---------------------------------------------------------------------------
@@ -308,6 +309,13 @@ export default function FormValidationAudit() {
   const [selected, setSelected] = useState(new Set());
   const [dropOpen, setDropOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
+  // The progress modal. `scanStatus` is the poll's own reply, kept so the modal
+  // can show it; the poll itself is unchanged. Closing the modal only hides it —
+  // the scan and its completion toast carry on regardless.
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanStatus, setScanStatus] = useState(null);
+  const [scanStartedAt, setScanStartedAt] = useState(null);
+  const [scanRepoList, setScanRepoList] = useState([]); // what was selected, for the progress list
   const [scanResult, setScanResult] = useState(null); // last scan's per-repo result (failures / truncation)
   const pollRef = useRef(null);
   const dropRef = useRef(null);
@@ -460,6 +468,7 @@ export default function FormValidationAudit() {
 
   const poll = useCallback(() => {
     api.get("/form-audit/status" + qs({ organization: orgParam })).then((s) => {
+      setScanStatus(s || null); // feeds the progress modal; nothing below changes
       if (s?.running) { pollRef.current = setTimeout(poll, 2500); }
       else {
         setScanning(false);
@@ -478,6 +487,12 @@ export default function FormValidationAudit() {
       await api.post("/form-audit/rescan", { project: scanProject || undefined, repositories: [...selected] });
       setScanning(true);
       setScanResult(null); // clear any previous result panel
+      // Open the progress modal on the same click. The repositories are captured
+      // now because the picker can be changed while the scan runs.
+      setScanRepoList(repos.filter((r) => selected.has(r._id)));
+      setScanStatus({ running: true, message: "Starting…", repos: 0 });
+      setScanStartedAt(Date.now());
+      setScanOpen(true);
       toast.success("Scan started", "Scanning the selected repositories; this may take a minute.");
       pollRef.current = setTimeout(poll, 2500);
     } catch (e) { toast.error("Scan failed", e.message); }
@@ -1014,6 +1029,16 @@ export default function FormValidationAudit() {
           </div>
         ))}
       </Modal>
+
+      <RepoScanProgressModal
+        open={scanOpen}
+        status={scanStatus}
+        repositories={scanRepoList}
+        startedAt={scanStartedAt}
+        onClose={() => setScanOpen(false)}
+        onRetry={() => { setScanOpen(false); runScan(); }}
+        metrics={(s) => [{ label: "forms", value: s.forms }, { label: "fields", value: s.fields }]}
+      />
     </div>
   );
 }

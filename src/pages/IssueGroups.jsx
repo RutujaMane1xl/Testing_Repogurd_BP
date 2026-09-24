@@ -171,6 +171,10 @@ function Stat({ label, value, sub, tone = "text-ink", last }) {
   );
 }
 
+// Which section heading a group belongs under: its severity, or Common
+// Features. A feature is not a severity, so it never shares a heading with one.
+const headKey = (g) => (g.feature ? "feature" : g.level);
+
 function LevelTag({ level, title }) {
   const l = LEVEL[level] || LEVEL.minor;
   return (
@@ -423,21 +427,31 @@ function RepoGroups({ repo, groupBy, levelFilter, statusFilter, orgParam, versio
                   carries the level's totals instead: its groups and its findings,
                   from the server's facets (the whole repository under the current
                   status chip, not just this page). */}
-              {sort.key === "level" && (i === 0 || rows[i - 1].level !== g.level) && (
-                <tr className="border-t border-line">
-                  <td colSpan={6} className="px-3 py-1.5 bg-surface2/60 text-[10px] uppercase tracking-wider font-bold text-muted">
-                    <span className={`inline-flex items-center gap-1.5 ${(LEVEL[g.level] || LEVEL.minor).cls.split(" ").find((c) => c.startsWith("text-")) || ""}`}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-current" />{(LEVEL[g.level] || LEVEL.minor).label}
-                    </span>
-                    {data.facets?.levelGroups?.[g.level] != null && (
-                      <span className="ml-2 opacity-70 normal-case tracking-normal">
-                        {data.facets.levelGroups[g.level].toLocaleString()} group{data.facets.levelGroups[g.level] === 1 ? "" : "s"}
-                        {" · "}<b className="text-ink font-semibold">{(data.facets.level?.[g.level] || 0).toLocaleString()}</b> bug{(data.facets.level?.[g.level] || 0) === 1 ? "" : "s"}
+              {/* Feature groups head their own section rather than appearing
+                  under Major and Minor, so the heading key is the level OR
+                  "feature" — and its totals come from the feature facets. */}
+              {sort.key === "level" && (i === 0 || headKey(rows[i - 1]) !== headKey(g)) && (() => {
+                const feat = !!g.feature;
+                const tint = feat ? "text-brand" : (LEVEL[g.level] || LEVEL.minor).cls.split(" ").find((c) => c.startsWith("text-")) || "";
+                const label = feat ? "Common Features" : (LEVEL[g.level] || LEVEL.minor).label;
+                const nGroups = feat ? data.facets?.featureGroups : data.facets?.levelGroups?.[g.level];
+                const nBugs = feat ? (data.facets?.feature || 0) : (data.facets?.level?.[g.level] || 0);
+                return (
+                  <tr className="border-t border-line">
+                    <td colSpan={6} className="px-3 py-1.5 bg-surface2/60 text-[10px] uppercase tracking-wider font-bold text-muted">
+                      <span className={`inline-flex items-center gap-1.5 ${tint}`}>
+                        <span className="w-1.5 h-1.5 rounded-full bg-current" />{label}
                       </span>
-                    )}
-                  </td>
-                </tr>
-              )}
+                      {nGroups != null && (
+                        <span className="ml-2 opacity-70 normal-case tracking-normal">
+                          {nGroups.toLocaleString()} group{nGroups === 1 ? "" : "s"}
+                          {" · "}<b className="text-ink font-semibold">{nBugs.toLocaleString()}</b> bug{nBugs === 1 ? "" : "s"}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })()}
               <GroupRow g={g} open={expanded.has(g.key)} checked={selected.has(g.key)}
                 onToggle={() => toggle(g.key)} onOpen={() => toggleOpen(g.key)} onStatus={(s) => act([g], s)}>
                 <GroupMembers group={g} repository={repo._id} scanId="" groupBy={groupBy} orgParam={orgParam} ownerOrg={repo.ownerOrg} onChanged={onChanged} />
@@ -482,7 +496,11 @@ function GroupRow({ g, open, checked, onToggle, onOpen, onStatus, children }) {
             <Icon name="chevronDown" className={`w-3.5 h-3.5 transition ${open ? "" : "-rotate-90"}`} />
           </button>
         </td>
-        <td className="px-3 py-2"><LevelTag level={g.level} title={g.name} />{g.feature && <span className="ml-2 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-brand/15 text-brand">Common Feature</span>}</td>
+        {/* A feature group is not a severity, and the heading above already
+            says Common Features — so one tag, not a severity plus a badge. */}
+        <td className="px-3 py-2">{g.feature
+          ? <span title={g.name} className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand/15 text-brand"><span className="w-1.5 h-1.5 rounded-full bg-current" />Common Feature</span>
+          : <LevelTag level={g.level} title={g.name} />}</td>
         <td className="px-3 py-2 tabular-nums">{g.feature ? <span className="text-muted">—</span> : g.files.toLocaleString()}</td>
         <td className="px-3 py-2"><Breakdown counts={g.counts} total={g.findings} width="w-28" /></td>
         <td className="px-3 py-2"><StatusCell group={g} onChange={onStatus} /></td>
@@ -671,7 +689,10 @@ export default function IssueGroups() {
           </button>
         );
       })}
-      {scope === "one" && (
+      {/* Shown wherever the scope actually has features — it used to appear
+          only after picking a single repository, so the all-projects view had
+          no way to separate them at all. */}
+      {(facets.feature > 0 || featureFilter) && (
         <button disabled={!facets.feature && !featureFilter} onClick={() => setFeatureFilter((v) => !v)}
           className={dotCls("bg-brand/15 text-brand", featureFilter, !facets.feature && !featureFilter)}>
           <span className="w-1.5 h-1.5 rounded-full bg-current" /> Common Features {num(facets.feature, featureFilter)}

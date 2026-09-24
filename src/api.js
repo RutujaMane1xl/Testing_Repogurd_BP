@@ -103,6 +103,25 @@ export const api = {
 
 // Download a file from an authenticated endpoint (sends the JWT + org headers,
 // then triggers a browser download of the returned blob).
+/**
+ * The filename a `Content-Disposition` header asks for, or "" if it has none.
+ *
+ * Handles both forms: the plain `filename="x.csv"` and RFC 5987's
+ * `filename*=UTF-8''x.csv`, which wins when both are present because it is the
+ * one that can carry non-ASCII. Any directory part is dropped — a filename is
+ * never allowed to steer where the browser writes.
+ */
+function filenameFromDisposition(header) {
+  if (!header) return "";
+  const star = /filename\*\s*=\s*[^']*''([^;]+)/i.exec(header);
+  const plain = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;]+)/i.exec(header);
+  let name = star ? star[1] : plain ? plain[1] || plain[2] : "";
+  try {
+    if (star) name = decodeURIComponent(name);
+  } catch { /* malformed encoding — fall through with the raw value */ }
+  return name.trim().replace(/^.*[\\/]/, "");
+}
+
 export async function downloadFile(path, filename) {
   const headers = {};
   const token = tokenStore.get();
@@ -116,7 +135,11 @@ export async function downloadFile(path, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  // The server names its own downloads — including the date-and-time stamp that
+  // stops repeat exports colliding. `filename` is only the fallback for a route
+  // that sends no Content-Disposition. (Readable cross-origin because the API
+  // lists this header in the CORS `exposedHeaders`.)
+  a.download = filenameFromDisposition(res.headers.get("content-disposition")) || filename;
   document.body.appendChild(a);
   a.click();
   a.remove();

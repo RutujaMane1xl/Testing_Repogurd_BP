@@ -35,8 +35,18 @@ export function severityLevel(f) {
   return LEVEL.minor;
 }
 
+// A Common Feature row is status — "Exists" / "Does Not Exist" — so its cell
+// says so rather than borrowing a defect's severity. Display only: `severityLevel`
+// is untouched, so every count, filter, sort and rank stays exactly as it is.
+export const FEATURE_TAG = { label: "Common Feature", cls: "bg-brand/15 text-brand" };
+
+/** The words a finding's Severity cell should carry, wherever it is rendered. */
+export function severityLabel(f) {
+  return f?.category === "common-feature" ? FEATURE_TAG.label : severityLevel(f).label;
+}
+
 export function SeverityTag({ finding }) {
-  const lvl = severityLevel(finding);
+  const lvl = finding?.category === "common-feature" ? FEATURE_TAG : severityLevel(finding);
   return (
     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold ${lvl.cls}`}>
       <span className="w-1.5 h-1.5 rounded-full bg-current" /> {lvl.label}
