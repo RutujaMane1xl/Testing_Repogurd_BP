@@ -105,7 +105,6 @@ const allCls = (active) =>
   `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border transition select-none ${active ? "bg-brand text-white border-brand shadow-sm shadow-brand/20" : "border-line text-dim hover:text-ink hover:border-line2"}`;
 const dotCls = (tint, active, disabled = false) =>
   `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold transition select-none ring-1 ${tint} ${disabled ? "opacity-35 cursor-not-allowed ring-transparent" : active ? "ring-current shadow-sm" : "ring-transparent opacity-85 hover:opacity-100"}`;
-const num = (n, active) => <span className={`tabular-nums ${active ? "opacity-90" : "opacity-55"}`}>{(n || 0).toLocaleString()}</span>;
 const pagerBtn = "px-2 py-1 rounded-lg border border-line text-dim hover:text-ink disabled:opacity-40 disabled:hover:text-dim";
 
 // The Sort box — a button whose menu holds two groups with a tick each.
@@ -670,22 +669,21 @@ export default function IssueGroups() {
     }
   };
 
-  // Finding counts, straight from the server (Scan Detail's rules); "All" on
-  // each strip is the findings under the OTHER strip's selection.
+  // Finding counts, straight from the server (Scan Detail's rules). The chips
+  // no longer print them, but they still decide which chip is empty — and so
+  // disabled — and the Common Features chip's presence.
   const facets = meta.facets || { level: {}, status: {}, feature: 0, levelAll: 0, statusAll: 0 };
-  const levelTotal = facets.levelAll || 0;
-  const statusTotal = facets.statusAll || 0;
 
   const Chips = () => (
     <div className="flex items-center gap-1.5 flex-wrap">
       <span className={facetLabel}>Severity</span>
-      <button onClick={() => setLevelFilter(null)} className={allCls(levelFilter === null)}>All {num(levelTotal, levelFilter === null)}</button>
+      <button onClick={() => setLevelFilter(null)} className={allCls(levelFilter === null)}>All</button>
       {Object.values(LEVEL).reverse().map((l) => {
         const n = facets.level?.[l.key] || 0;
         const active = levelFilter === l.key;
         return (
           <button key={l.key} disabled={!n && !active} onClick={() => setLevelFilter(active ? null : l.key)} className={dotCls(l.cls, active, !n && !active)}>
-            <span className="w-1.5 h-1.5 rounded-full bg-current" /> {l.label} {num(n, active)}
+            <span className="w-1.5 h-1.5 rounded-full bg-current" /> {l.label}
           </button>
         );
       })}
@@ -695,7 +693,7 @@ export default function IssueGroups() {
       {(facets.feature > 0 || featureFilter) && (
         <button disabled={!facets.feature && !featureFilter} onClick={() => setFeatureFilter((v) => !v)}
           className={dotCls("bg-brand/15 text-brand", featureFilter, !facets.feature && !featureFilter)}>
-          <span className="w-1.5 h-1.5 rounded-full bg-current" /> Common Features {num(facets.feature, featureFilter)}
+          <span className="w-1.5 h-1.5 rounded-full bg-current" /> Common Features
         </button>
       )}
     </div>
@@ -703,13 +701,13 @@ export default function IssueGroups() {
   const StatusChips = () => (
     <div className="flex items-center gap-1.5 flex-wrap">
       <span className={facetLabel}>Status</span>
-      <button onClick={() => setStatusFilter(null)} className={allCls(statusFilter === null)}>All {num(statusTotal, statusFilter === null)}</button>
+      <button onClick={() => setStatusFilter(null)} className={allCls(statusFilter === null)}>All</button>
       {STATUS_CHIPS.map((s) => {
         const n = facets.status?.[s.key] || 0;
         const active = statusFilter === s.key;
         return (
           <button key={s.key} disabled={!n && !active} onClick={() => setStatusFilter(active ? null : s.key)} className={dotCls(s.tint, active, !n && !active)}>
-            <span className="w-1.5 h-1.5 rounded-full bg-current" /> {s.label} {num(n, active)}
+            <span className="w-1.5 h-1.5 rounded-full bg-current" /> {s.label}
           </button>
         );
       })}
@@ -720,7 +718,9 @@ export default function IssueGroups() {
       <Chips />
       <div className="h-px bg-line/70" />
       <StatusChips />
-      <p className="text-[11px] text-muted">Counts are bugs; a chip lists the groups that contain them{scope === "all" ? " — a repository row then says how many of its groups still match" : ""}.</p>
+      {/* The chips no longer print their counts, so the sentence no longer
+          opens by explaining what those counts mean. */}
+      <p className="text-[11px] text-muted">A chip lists the groups that contain them{scope === "all" ? " — a repository row then says how many of its groups still match" : ""}.</p>
     </div>
   );
 

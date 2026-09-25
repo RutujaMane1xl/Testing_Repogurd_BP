@@ -319,6 +319,11 @@ export default function FormValidationAudit() {
   const [scanResult, setScanResult] = useState(null); // last scan's per-repo result (failures / truncation)
   const pollRef = useRef(null);
   const dropRef = useRef(null);
+  // What the running scan covers, captured on the click. The poll reads it when
+  // the scan finishes to point the toolbar at what was just scanned; a ref, not
+  // state, because `poll` is a useCallback and would otherwise close over a
+  // stale value.
+  const scanScopeRef = useRef(null);
   // Toolbar repository filter (multi-select, scoped to the chosen project).
   const [repoPick, setRepoPick] = useState(new Set());
   const [repoDropOpen, setRepoDropOpen] = useState(false);
@@ -476,6 +481,17 @@ export default function FormValidationAudit() {
         if (s?.error) toast.error("Scan failed", s.error);
         else if (s?.failed?.length) toast.error("Scan finished with problems", `${s.failed.length} repositor${s.failed.length === 1 ? "y" : "ies"} could not be scanned — your existing data was kept.`);
         else toast.success("Scan complete", `${num(s?.forms)} forms, ${num(s?.fields)} fields detected.${s?.truncated?.length ? " Some large repos were partially scanned." : ""}`);
+        // Point the table at what was just scanned. Without this the toolbar
+        // stays on "All projects" and the new forms are spread through every
+        // page of the whole organisation, which reads as "the scan showed
+        // nothing". Only the two filters move; the status filter, the search
+        // box and the sort are left exactly as the user had them.
+        const scope = scanScopeRef.current;
+        if (scope && !s?.error) {
+          if (scope.project) setFilter({ project: scope.project });
+          setRepoPick(new Set(scope.repositories));
+        }
+        scanScopeRef.current = null;
         setReloadKey((k) => k + 1);
       }
     }).catch(() => setScanning(false));
@@ -489,7 +505,17 @@ export default function FormValidationAudit() {
       setScanResult(null); // clear any previous result panel
       // Open the progress modal on the same click. The repositories are captured
       // now because the picker can be changed while the scan runs.
-      setScanRepoList(repos.filter((r) => selected.has(r._id)));
+      const scanned = repos.filter((r) => selected.has(r._id));
+      setScanRepoList(scanned);
+      // The project to filter by once it finishes: the one picked above, or —
+      // when the repositories were chosen without picking a project — the one
+      // they all belong to. Repositories from two projects leave the project
+      // filter alone, since no single value is right.
+      const owners = new Set(scanned.map((r) => String(pid(r.project))));
+      scanScopeRef.current = {
+        project: scanProject || (owners.size === 1 ? [...owners][0] : ""),
+        repositories: [...selected],
+      };
       setScanStatus({ running: true, message: "Starting…", repos: 0 });
       setScanStartedAt(Date.now());
       setScanOpen(true);
