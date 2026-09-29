@@ -99,6 +99,31 @@ const GUIDES = {
       { t: "Read-only, and org-isolated — each organisation sees only its own scans; RepoGuard never edits your code." },
     ],
   },
+  "/dependency-security": {
+    icon: "shield", title: "How Dependency Security works",
+    bullets: [
+      { t: "Your code depends on packages other people wrote. This page reads what your repositories install and tells you which of those packages are a problem — it never changes anything." },
+      { b: "Run a check", t: "pick a project and one or more repositories, then run it. Only the repositories you pick are read.", perm: "manage:dependency_security" },
+      { b: "Where the versions come from", t: "package.json says which packages you asked for, but only as a range like ^4.17.20. The lockfile holds the exact installed version, which is what an advisory can actually be matched against." },
+      { b: "Vulnerable", t: "the installed version falls inside a published advisory's affected range. Each one carries its GHSA id, the CVE where there is one, and the version that fixes it." },
+      { b: "Outdated", t: "behind the latest release. Not a vulnerability on its own — the cost is that the upgrade gets harder the longer it waits." },
+      { b: "Unused", t: "declared in package.json but imported by no file. Extra code you would have to audit if it were ever compromised." },
+      { b: "Suspicious", t: "an install script, a deprecated release, a package published days ago, or a name one character from a far more popular one." },
+      { b: "Confusion risk", t: "an internal-looking package name that also exists on the public registry — which is how a public package gets installed in place of your private one." },
+      { b: "Open, Resolved, Ignored", t: "click any row for the full detail, the risk in plain words, and the command to fix it. A status you set survives the next check.", perm: "manage:dependency_security" },
+      { t: "Read-only and org-isolated — each organisation sees only its own findings, and RepoGuard never edits your code, installs a package or runs one." },
+    ],
+    super: {
+      title: "How Dependency Security works",
+      bullets: [
+        { b: "Pick an organisation", t: "findings are shown one organisation at a time, so nothing of one tenant's appears beside another's." },
+        { b: "Where the versions come from", t: "package.json gives a range; the lockfile gives the exact installed version, which is what an advisory is matched against." },
+        { b: "The five checks", t: "vulnerable (GitHub Advisory Database), outdated and suspicious (npm registry), unused (the repository's own imports) and dependency-confusion risk." },
+        { b: "The advisory source is yours to configure", t: "the token, the cache lifetime and which checks run live on Dependency Settings, under Platform." },
+        { t: "Read-only here — you can view every organisation's findings, but running a check and changing a status belong to the organisation." },
+      ],
+    },
+  },
   "/schedules": {
     icon: "schedule", title: "How Schedules work",
     bullets: [

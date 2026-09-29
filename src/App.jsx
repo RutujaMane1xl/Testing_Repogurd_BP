@@ -23,6 +23,8 @@ import Profile from "./pages/Profile.jsx";
 import CustomPatterns from "./pages/CustomPatterns.jsx";
 import FormValidationAudit from "./pages/FormValidationAudit.jsx";
 import DatabaseAdvisor from "./pages/DatabaseAdvisor.jsx";
+import DependencySecurity from "./pages/DependencySecurity.jsx";
+import DependencySettings from "./pages/DependencySettings.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
 import Register from "./pages/Register.jsx";
 import AcceptInvite from "./pages/AcceptInvite.jsx";
@@ -73,6 +75,8 @@ export default function App() {
         <Route path="/repositories" element={<Repositories />} />
         <Route path="/form-validation-audit" element={<FormValidationAudit />} />
         <Route path="/database-advisor" element={<DatabaseAdvisor />} />
+        <Route path="/dependency-security" element={<DependencySecurity />} />
+        <Route path="/dependency-settings" element={<DependencySettings />} />
         <Route path="/schedules" element={<Schedules />} />
         <Route path="/scans" element={<Scans />} />
         <Route path="/scans/:id" element={<ScanDetail />} />

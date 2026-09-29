@@ -236,7 +236,16 @@ export default function CommonFeatures() {
       {/* ---------- status strip ---------- */}
       {configured && (
         <div className="card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mb-4 overflow-hidden">
-          <Stat label="Features" note={cfg.liveCount ? "shared with every organisation" : "nothing synced yet"}>
+          {/* The table lists live rules only, so the tile counts the same thing.
+              Retired rules are still stored and still counted by featureTotal —
+              the note mentions them so the number is never a silent omission. */}
+          <Stat
+            label="Features"
+            note={
+              !cfg.featureTotal ? "nothing synced yet"
+                : cfg.featureTotal === cfg.liveCount ? "shared with every organisation"
+                : `shared with every organisation · ${cfg.featureTotal - (cfg.liveCount ?? 0)} retired, not listed`
+            }>
             <span className="text-[21px] font-semibold text-ink leading-tight tabular-nums">{cfg.liveCount ?? 0}</span>
           </Stat>
           <Stat label="Organisations" note="all see the catalogue">

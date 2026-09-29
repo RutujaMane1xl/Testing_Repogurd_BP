@@ -27,6 +27,7 @@ const NAV = [
     { to: "/repositories", label: "Repositories", icon: "repo", perm: "view:repositories", tour: "repositories" },
     { to: "/form-validation-audit", label: "Form Validation Audit", icon: "check", perm: ["view:form_validation_audit", "view:repositories"] },
     { to: "/database-advisor", label: "Database Advisor", icon: "braces", perm: ["view:database_advisor", "view:repositories"] },
+    { to: "/dependency-security", label: "Dependency Security", icon: "shield", perm: ["view:dependency_security", "view:repositories"] },
     { to: "/schedules", label: "Schedules", icon: "schedule", perm: "view:schedules", tour: "schedules" },
     { to: "/scans", label: "Scans", icon: "scan", perm: "view:reports", tour: "scans" },
     { to: "/issue-groups", label: "Similar Bugs Groups", icon: "columns", perm: "view:similar_bugs_groups" },
@@ -65,6 +66,7 @@ const NAV = [
     { to: "/data-platforms", label: "Data Platforms", icon: "globe" },
     { to: "/common-features", label: "Common Features", icon: "shield" },
     { to: "/feature-status-api", label: "Webhook Settings", icon: "send" },
+    { to: "/dependency-settings", label: "Dependency Settings", icon: "shield" },
     { to: "/settings", label: "Settings", icon: "settings" },
   ]},
   { group: "Explore", items: [
@@ -101,6 +103,7 @@ const CRUMB = {
   "/schedules": "Schedules", "/scans": "Scans", "/bugs": "Bugs", "/bug-history": "Bug History", "/issue-groups": "Similar Bugs Groups", "/users": "System Users",
   "/roles": "Roles & Permissions", "/settings": "Settings", "/notifications": "Notifications",
   "/custom-patterns": "Custom Patterns", "/audit": "Audit Log", "/form-validation-audit": "Form Validation Audit", "/database-advisor": "Database Advisor",
+  "/dependency-security": "Dependency Security", "/dependency-settings": "Dependency Settings",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/common-features": "Common Features", "/feature-status-api": "Webhook Settings", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/our-other-products": "Our Other Products", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
   "/page-performance": "Page Performance", "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO", "/data-platforms": "Data Platforms",
