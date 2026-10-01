@@ -137,7 +137,10 @@ export default function EmailLogs() {
         </div>
       )}
 
-      <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, orgParam]} exportName="email-logs" getId={(r) => r._id}
+      {/* `day` belongs here as well as in the fetcher: DataTable refetches off
+          filterDeps, so leaving it out meant clicking a tile changed the query
+          but never re-ran it. */}
+      <DataTable columns={columns} fetcher={fetcher} filterDeps={[filters, day, orgParam]} exportName="email-logs" getId={(r) => r._id}
         toolbar={toolbar} searchPlaceholder="Search recipient, subject, repository…"
         initialSort={{ key: "createdAt", dir: "desc" }} pageSize={25} emptyIcon="✉" emptyTitle="No emails sent yet"
         emptyHint="Scan report emails appear here once a scan completes." />
