@@ -57,7 +57,7 @@ const CAT_LABELS = {
   auth: "Authentication", injection: "Injection", passwords: "Passwords",
   api: "API & web", cloud: "Cloud", ai: "AI / LLM", secrets: "Secrets",
   connectors: "Connectors", "qa-checklist": "QA Checklist", navigation: "Navigation Naming", "common-feature": "Common Feature",
-  headers: "Security Headers", config: "Configuration",
+  headers: "Security Headers", config: "Configuration", seo: "SEO & Meta Tags",
 };
 const catLabel = (id) => CAT_LABELS[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : id);
 

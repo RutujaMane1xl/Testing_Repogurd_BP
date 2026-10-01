@@ -44,24 +44,31 @@ function mmss(ms) {
  * Held to `prefers-reduced-motion` — someone who has asked their system for less
  * motion still gets the count and the lit blips, just no spinning.
  */
-function Radar({ done, total, tone }) {
+function Radar({ done, total, tone, running = true, errored = false }) {
   const blips = Array.from({ length: Math.max(total, 1) }, (_, k) => {
     const a = (k / Math.max(total, 1)) * Math.PI * 2 - Math.PI / 2;
     return { k, x: RADAR / 2 + Math.cos(a) * R, y: RADAR / 2 + Math.sin(a) * R };
   });
 
   return (
-    <div className="relative shrink-0 rounded-full border border-line2 overflow-hidden"
-      style={{ width: RADAR, height: RADAR, background: "radial-gradient(circle, rgb(var(--c-ok) / .07), transparent 70%)" }}>
-      <span className="absolute inset-[14px] rounded-full border border-ok/15" />
-      <span className="absolute inset-[34px] rounded-full border border-ok/15" />
-      {/* The sweep — the only part that is purely decorative. */}
-      <span className="absolute inset-0 rounded-full fa-radar-sweep"
+    <div className={`relative shrink-0 rounded-full overflow-hidden border fa-radar-ring ${
+      running ? "border-line2" : errored ? "border-danger/50" : "border-ok/55 shadow-[0_0_0_1px_rgb(var(--c-ok)/.18),0_0_22px_-4px_rgb(var(--c-ok)/.45)]"}`}
+      style={{
+        width: RADAR, height: RADAR,
+        background: `radial-gradient(circle, rgb(var(--c-${errored && !running ? "danger" : "ok"}) / .07), transparent 70%)`,
+      }}>
+      <span className={`absolute inset-[14px] rounded-full border ${errored && !running ? "border-danger/15" : "border-ok/15"}`} />
+      <span className={`absolute inset-[34px] rounded-full border ${errored && !running ? "border-danger/15" : "border-ok/15"}`} />
+      {/* The sweep — the only part that is purely decorative, and the only one
+          that has to be told when to stop. */}
+      <span className={`absolute inset-0 rounded-full fa-radar-sweep ${running ? "" : "is-done"}`}
         style={{ background: "conic-gradient(from 0deg, rgb(var(--c-ok) / .34), transparent 70deg)" }} />
       {blips.map(({ k, x, y }) => (
         <span key={k}
           className={`absolute w-[7px] h-[7px] rounded-full transition-all duration-500 ${
-            k < done ? "bg-ok shadow-[0_0_8px_2px_rgb(var(--c-ok)/.6)]" : "bg-line2"}`}
+            k >= done ? "bg-line2"
+              : errored && !running ? "bg-danger shadow-[0_0_8px_2px_rgb(var(--c-danger)/.6)]"
+              : "bg-ok shadow-[0_0_8px_2px_rgb(var(--c-ok)/.6)]"}`}
           style={{ left: x - 3.5, top: y - 3.5 }} />
       ))}
       <div className="absolute inset-0 grid place-items-center">
@@ -141,7 +148,13 @@ export default function RepoScanProgressModal({
           animation is used, and both stop for prefers-reduced-motion. */}
       <style>{`
         @keyframes fa-radar-spin { to { transform: rotate(360deg) } }
-        .fa-radar-sweep { animation: fa-radar-spin 2.4s linear infinite }
+        /* The sweep turns only while a scan is running. It used to spin for ever,
+           so a finished scan still looked like a working one. It fades rather
+           than stopping dead: a wedge frozen mid-turn reads as a stall, which is
+           the same wrong message in a different form. */
+        .fa-radar-sweep { animation: fa-radar-spin 2.4s linear infinite; transition: opacity .45s ease }
+        .fa-radar-sweep.is-done { animation: none; opacity: 0 }
+        .fa-radar-ring { transition: box-shadow .5s ease, border-color .5s ease }
         @keyframes fa-stripes { to { transform: translateX(-20px) } }
         .fa-bar-fill::before {
           content: ""; position: absolute; inset: 0;
@@ -155,7 +168,7 @@ export default function RepoScanProgressModal({
 
       <div className="flex flex-col gap-5">
         <div className="flex items-center gap-5">
-          <Radar done={done} total={total} tone={tone} />
+          <Radar done={done} total={total} tone={tone} running={running} errored={errored || !!failed.length} />
 
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-ink">
