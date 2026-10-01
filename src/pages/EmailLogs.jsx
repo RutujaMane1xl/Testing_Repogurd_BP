@@ -11,27 +11,49 @@ const TEMPLATE = { scan_report: { label: "Report", tone: "brand" }, scan_critica
 const initials = (e = "?") => (e.split("@")[0] || "?").slice(0, 2).toUpperCase();
 const num = (v) => (v ?? 0).toLocaleString();
 
-/* One cell of the counts strip. Its own component so the four read identically. */
-function Stat({ label, value, sub, tone = "text-ink" }) {
+/* One cell of the counts strip. Its own component so the four read identically.
+   `onClick` makes a tile a filter for that day; without it the tile is plain. */
+function Stat({ label, value, sub, tone = "text-ink", active, onClick, children }) {
+  const Tag = onClick ? "button" : "div";
   return (
-    <div className="px-[18px] py-[15px] border-r border-line last:border-r-0">
+    <Tag type={onClick ? "button" : undefined} onClick={onClick}
+      className={`text-left px-[18px] py-[15px] border-r border-line last:border-r-0 transition ${
+        onClick ? "hover:bg-brand/5 cursor-pointer" : ""} ${active ? "bg-brand/10 shadow-[inset_0_-2px_0_rgb(var(--c-accent))]" : ""}`}>
       <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted">{label}</p>
       <p className={`text-[24px] font-bold mt-1.5 tabular-nums leading-tight ${tone}`}>{num(value)}</p>
-      <p className="text-[11.5px] text-muted mt-0.5">{sub}</p>
+      {sub && <p className="text-[11.5px] text-muted mt-0.5">{sub}</p>}
+      {children}
+    </Tag>
+  );
+}
+
+/* Sent per day, oldest first. Decoration around real numbers — the tallest bar
+   is whichever day actually sent most, so today is not flattered by scale. */
+function Trend({ days }) {
+  const max = Math.max(1, ...days.map((d) => d.sent));
+  const last = days.length - 1;
+  return (
+    <div className="flex items-end gap-[3px] h-[26px] mt-[7px]">
+      {days.map((d, i) => (
+        <span key={i} title={`${new Date(d.date).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} — ${d.sent} sent`}
+          style={{ height: `${Math.max(8, (d.sent / max) * 100)}%` }}
+          className={`flex-1 rounded-t-[2px] ${
+            i === last ? "bg-ok" : i === last - 1 ? "bg-brand" : "bg-brand/35"}`} />
+      ))}
     </div>
   );
 }
 
+const dayLabel = (d) => (d ? new Date(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : "");
+
 export default function EmailLogs() {
   const { isSuper, organizations, org, setOrg, showOrg, orgParam } = useOrgFilter();
   const [filters, setFilters] = useState({ status: "", template: "" });
-  // The rolling-window chip. When it is on, the table shows the same span the
-  // stats strip counts, so the figure and the rows can never disagree.
-  const [recent, setRecent] = useState(false);
+  // Which calendar day the table is narrowed to: "" | "today" | "yesterday".
+  // The tiles set it, so the figure on a tile and the rows below always describe
+  // the same day.
+  const [day, setDay] = useState("");
   const [stats, setStats] = useState(null);
-  // The server owns the window length, so the chip and the strip cannot drift
-  // apart if it ever changes.
-  const hours = stats?.windowHours ?? 24;
 
   // Counted on the server: the list is paginated, so counting the loaded rows
   // would only ever describe one page. Follows the organisation filter, as the
@@ -43,8 +65,8 @@ export default function EmailLogs() {
 
   const fetcher = useCallback(
     ({ page, pageSize, sort, dir, q }) =>
-      api.get("/email-logs" + qs({ page, pageSize, sort, dir, q, status: filters.status, template: filters.template, recent: recent ? 1 : undefined, organization: orgParam })),
-    [filters, recent, orgParam]
+      api.get("/email-logs" + qs({ page, pageSize, sort, dir, q, status: filters.status, template: filters.template, day: day || undefined, organization: orgParam })),
+    [filters, day, orgParam]
   );
 
   const columns = [
@@ -78,12 +100,12 @@ export default function EmailLogs() {
         options={[{ value: "", label: "All deliveries" }, { value: "sent", label: "Sent" }, { value: "skipped", label: "Muted" }, { value: "failed", label: "Failed" }]} />
       <FilterSelect icon="mail" value={filters.template} onChange={(v) => setFilters({ ...filters, template: v })}
         options={[{ value: "", label: "All types" }, { value: "scan_report", label: "Report" }, { value: "scan_critical_alert", label: "Critical alert" }]} />
-      <button type="button" onClick={() => setRecent((v) => !v)}
-        title={recent ? "Show every email again" : `Show only the last ${hours} hours`}
-        className={`h-8 inline-flex items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition ${
-          recent ? "bg-brand/15 border-brand/55 text-brand" : "border-line bg-surface2 text-dim hover:text-ink"}`}>
-        Last {hours} hours{recent && <span className="opacity-70 text-[10px]">✕</span>}
-      </button>
+      {day && (
+        <button type="button" onClick={() => setDay("")} title="Show every email again"
+          className="h-8 inline-flex items-center gap-1.5 rounded-full border border-brand/55 bg-brand/15 px-3 text-[12px] font-semibold text-brand">
+          {day === "today" ? "Today" : "Yesterday"}<span className="opacity-70 text-[10px]">✕</span>
+        </button>
+      )}
     </>
   );
 
@@ -91,21 +113,25 @@ export default function EmailLogs() {
     <div>
       <PageHeader title="Email Logs" subtitle="Every scan report and alert email sent — recipient, delivery status and PDF attachment." />
 
-      {/* The window at a glance. Failed stays grey at zero so the strip is quiet
-          on a normal day, and turns red only when something actually failed. */}
+      {/* Calendar days, so "yesterday" means yesterday and the number stops
+          moving once the day is over. Today and Yesterday filter the table. */}
       {stats && (
         <div className="card grid grid-cols-2 lg:grid-cols-4 mb-4 overflow-hidden">
-          <Stat label={`Sent · last ${hours} hours`} value={stats.sent} tone="text-ok"
+          <Stat label="Today" value={stats.today.sent} tone="text-ok"
+            active={day === "today"} onClick={() => setDay(day === "today" ? "" : "today")}
             sub={stats.change === 0
-              ? "same as the period before"
+              ? "same as yesterday"
               : <><span className={stats.change > 0 ? "text-ok font-bold" : "text-danger font-bold"}>
                   {stats.change > 0 ? "▲" : "▼"} {Math.abs(stats.change)}
-                </span> vs the {hours} hours before</>} />
-          <Stat label={`Failed · last ${hours} hours`} value={stats.failed}
-            tone={stats.failed ? "text-danger" : "text-dim"}
-            sub={stats.failed ? "rejected by the relay" : "nothing was rejected"} />
-          <Stat label="With a PDF" value={stats.withPdf}
-            sub={`of ${stats.total} — the rest are alerts`} />
+                </span> vs yesterday</>} />
+          <Stat label="Yesterday" value={stats.yesterday.sent}
+            active={day === "yesterday"} onClick={() => setDay(day === "yesterday" ? "" : "yesterday")}
+            sub={stats.yesterday.failed
+              ? <>{stats.yesterday.sent} sent · <span className="text-danger font-bold">{stats.yesterday.failed} failed</span></>
+              : `${dayLabel(stats.trend?.[stats.trend.length - 2]?.date)} · all delivered`} />
+          <Stat label={`Last ${stats.trendDays} days`} value={stats.trendTotal}>
+            {stats.trend?.length > 0 && <Trend days={stats.trend} />}
+          </Stat>
           <Stat label="All time" value={stats.allTime}
             sub={`${stats.allSent} sent · ${stats.allFailed} failed`} />
         </div>
