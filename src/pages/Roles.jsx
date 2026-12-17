@@ -18,7 +18,10 @@ export default function Roles() {
     api.get("/roles/permissions").then((d) => setMatrix(d.matrix)).catch(() => {});
   }, []);
 
-  const startNew = () => { setEditing({ name: "", description: "", permissions: [] }); setError(""); setErrors({}); };
+  // INJECTED CAPTURED ERROR #12 (browser error in a click handler): reads a
+  // property of an undefined template → TypeError on "+ New Role". Captured by
+  // the window "error" listener (spec §7, browser).
+  const startNew = () => { const template = undefined; setEditing({ name: "", description: "", permissions: [...template.permissions] }); setError(""); setErrors({}); };
   const startEdit = (r) => { setEditing({ ...r, permissions: [...r.permissions] }); setError(""); setErrors({}); };
 
   const togglePerm = (perm) =>

@@ -1,5 +1,6 @@
 // Tiny fetch wrapper that injects the JWT + active-org header, and parses
 // JSON/errors uniformly.
+import { errorHubRequestStart, errorHubRequestEnd, errorHubNetworkFail, errorHubTagError } from "./utils/errorHubHttp.js"; // error-hub-integration@1.2.0
 const TOKEN_KEY = "awt_token";
 const ORG_KEY = "awt_org";
 const IMPERSONATE_KEY = "awt_impersonate";
@@ -38,6 +39,7 @@ export const tokenStore = {
 };
 
 async function request(method, path, body) {
+  const ehCall = errorHubRequestStart(method, path); // error-hub-integration@1.2.0
   const headers = { "Content-Type": "application/json" };
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -49,7 +51,8 @@ async function request(method, path, body) {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  }).catch(errorHubNetworkFail(ehCall)); // error-hub-integration@1.2.0 — reports, then rejects with the same error
+  errorHubRequestEnd(ehCall, res.status); // error-hub-integration@1.2.0 (status: breadcrumb, 20 Nov)
 
   let data = null;
   const text = await res.text();
@@ -88,6 +91,7 @@ async function request(method, path, body) {
     const err = new Error(message);
     err.status = res.status;
     err.data = data;
+    errorHubTagError(err, ehCall); // error-hub-integration@1.2.0
     throw err;
   }
   return data;

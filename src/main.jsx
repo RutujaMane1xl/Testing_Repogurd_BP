@@ -6,6 +6,10 @@ import { AuthProvider } from "./auth.jsx";
 import { ThemeProvider } from "./theme.jsx";
 import { ToastProvider, ConfirmProvider } from "./components/ui.jsx";
 import "./index.css";
+// error-hub-integration@1.1.0 — browser errors → POST /api/error-hub/client-errors
+import { installErrorHubCapture, ErrorHubBoundary } from "./utils/errorHubClient.jsx";
+
+installErrorHubCapture();
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
@@ -14,7 +18,9 @@ ReactDOM.createRoot(document.getElementById("root")).render(
         <ConfirmProvider>
           <BrowserRouter>
             <AuthProvider>
-              <App />
+              <ErrorHubBoundary>
+                <App />
+              </ErrorHubBoundary>
             </AuthProvider>
           </BrowserRouter>
         </ConfirmProvider>

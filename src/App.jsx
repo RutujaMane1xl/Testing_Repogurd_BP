@@ -49,6 +49,7 @@ import Maintenance from "./pages/Maintenance.jsx";
 import GoogleSso from "./pages/GoogleSso.jsx";
 import DataPlatforms from "./pages/DataPlatforms.jsx";
 import OurOtherProducts from "./pages/OurOtherProducts.jsx";
+import ErrorHub from "./pages/ErrorHub.jsx"; // error-hub-integration@1.1.0
 // Page Performance (eight tabs, charts, the guide) is loaded on first open so
 // it stays out of the main bundle every other page pays for.
 const PagePerformance = lazy(() => import("./pages/PagePerformance.jsx"));
@@ -109,6 +110,7 @@ export default function App() {
         <Route path="/maintenance" element={<Maintenance />} />
         <Route path="/google-sso" element={<GoogleSso />} />
         <Route path="/data-platforms" element={<DataPlatforms />} />
+        <Route path="/error-hub" element={<ErrorHub />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/our-other-products" element={<OurOtherProducts />} />
       </Route>

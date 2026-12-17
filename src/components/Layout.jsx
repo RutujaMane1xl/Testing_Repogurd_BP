@@ -66,6 +66,7 @@ const NAV = [
     { to: "/data-platforms", label: "Data Platforms", icon: "globe" },
     { to: "/common-features", label: "Common Features", icon: "shield" },
     { to: "/feature-status-api", label: "Webhook Settings", icon: "send" },
+    { to: "/error-hub", label: "Error Hub", icon: "alert" }, // super admin only (Platform group) — error-hub-integration@1.1.0
     { to: "/dependency-settings", label: "Dependency Settings", icon: "shield" },
     { to: "/settings", label: "Settings", icon: "settings" },
   ]},
@@ -106,7 +107,7 @@ const CRUMB = {
   "/dependency-security": "Dependency Security", "/dependency-settings": "Dependency Settings",
   "/members": "Organization Members", "/organization": "Plan & Billing", "/ai-settings": "AI Assistant", "/common-features": "Common Features", "/feature-status-api": "Webhook Settings", "/ai-usage": "AI Cost & Usage", "/platform": "All Organizations", "/email-logs": "Email Logs",
   "/profile": "My Profile", "/our-other-products": "Our Other Products", "/email-preferences": "Email Preferences", "/support": "Support Tickets",
-  "/page-performance": "Page Performance", "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO", "/data-platforms": "Data Platforms",
+  "/page-performance": "Page Performance", "/visitor-logs": "Visitor Logs", "/ip-security": "IP Security", "/repository-security": "Repository Security", "/team-access": "Team Access Audit", "/github-audit": "GitHub Admin Audit", "/maintenance": "Maintenance", "/google-sso": "Google SSO", "/data-platforms": "Data Platforms", "/error-hub": "Error Hub",
 };
 
 export default function Layout() {

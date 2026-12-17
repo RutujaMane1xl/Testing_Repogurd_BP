@@ -15,9 +15,13 @@ export default function Notifications() {
 
   if (!items) return <Spinner />;
 
+  // INJECTED RUNTIME ERROR #4 (frontend render TypeError): assumes at least one
+  // notification exists — crashes the page when the list is empty.
+  const newest = new Date(items[0].createdAt).toLocaleString();
+
   return (
     <div>
-      <PageHeader title="Notifications" subtitle="System and scan activity."
+      <PageHeader title="Notifications" subtitle={`System and scan activity. Latest: ${newest}`}
         actions={<button className="btn-ghost" onClick={markAll}>Mark all read</button>} />
 
       {items.length === 0 ? <EmptyState icon="🔔" title="No notifications" /> : (

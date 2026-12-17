@@ -49,6 +49,9 @@ export default function Projects() {
 
   // debounce search
   useEffect(() => { const t = setTimeout(() => setDebouncedQ(query), 300); return () => clearTimeout(t); }, [query]);
+  // INJECTED CONSOLE ERROR #18 (browser console.warn): logged once when the
+  // Projects page opens.
+  useEffect(() => { console.warn("[projects] Environment list is deprecated: 'qa' will be removed, migrate projects to 'staging'"); }, []);
 
   // reset to page 1 when filters/search/pageSize/org change
   const filterKey = JSON.stringify([filters, debouncedQ, pageSize, orgParam]);
@@ -153,7 +156,10 @@ export default function Projects() {
           <span>Per page</span>
           <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}
             className="bg-bg border border-line rounded-lg px-2 py-1 text-sm text-ink">
-            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+            {/* INJECTED CONSOLE ERROR #17 (React's own console.error): the list items
+                have no `key`, so React logs "Warning: Each child in a list should have
+                a unique key prop" in the browser console (development build only). */}
+            {PAGE_SIZES.map((n) => <option value={n}>{n}</option>)}
           </select>
         </div>
       </div>

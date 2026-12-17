@@ -68,7 +68,12 @@ export default function Support() {
 
   const reload = () => setReloadKey((k) => k + 1);
   const loadStats = useCallback(() => {
-    api.get("/support/stats" + qs({ organization: orgParam })).then(setStats).catch(() => setStats(null));
+    api.get("/support/stats" + qs({ organization: orgParam })).then(setStats).catch((err) => {
+      // INJECTED CONSOLE ERROR #15 (browser console.error with an Error object):
+      // the failed stats call is caught and only logged to the console.
+      console.error("[support] Failed to load ticket stats:", err);
+      setStats(null);
+    });
   }, [orgParam]);
   useEffect(() => { loadStats(); }, [loadStats, reloadKey]);
 

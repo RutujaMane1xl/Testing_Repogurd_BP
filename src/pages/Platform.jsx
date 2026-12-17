@@ -103,7 +103,12 @@ export default function Platform() {
   return (
     <div>
       <PageHeader title="All Organizations" subtitle="Manage every organization on this RepoGuard instance."
-        actions={<button className="btn-primary" onClick={() => { setForm(blank); setError(""); setErrors({}); setOpen(true); }}><Icon name="plus" className="w-4 h-4" /> New organization</button>} />
+        actions={<button className="btn-primary" onClick={() => {
+          setForm(blank); setError(""); setErrors({}); setOpen(true);
+          // INJECTED RUNTIME ERROR #5 (frontend unhandled promise rejection): calls an
+          // endpoint that doesn't exist (404) with no .catch() on the promise.
+          api.get("/platform/org-templates").then((r) => setForm({ ...blank, ...r.items[0] }));
+        }}><Icon name="plus" className="w-4 h-4" /> New organization</button>} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Stat icon={<Icon name="globe" className="w-5 h-5" />} label="Organizations" tone="blue" value={stats?.organizations ?? "—"} />

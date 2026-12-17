@@ -41,6 +41,9 @@ export default function Members() {
   // "all" → roles across orgs; a specific org → that org's roles.
   useEffect(() => {
     api.get("/roles" + qs({ organization: orgParam })).then(setRoles).catch(() => setRoles([]));
+    // INJECTED CONSOLE ERROR #14 (browser console.error with a plain string):
+    // logged every time the Members page opens.
+    console.error("[members] Seat usage could not be calculated: plan limits missing for the active organization");
   }, [orgParam]);
 
   // Roles for the invite picker — strictly the TARGET organization's own roles, so
